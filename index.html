@@ -19,13 +19,16 @@
 :root[data-theme="dark"]{--bg:#0b2a0b}
 html,body{height:100%;margin:0;background:var(--bg);overflow:hidden;-webkit-tap-highlight-color:transparent}
 body{display:flex;align-items:center;justify-content:center;touch-action:none;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none}
-canvas{width:min(100%,calc(100dvh*.6667));aspect-ratio:2/3;image-rendering:pixelated;display:block;touch-action:none;-webkit-touch-callout:none}
+#wrap{position:relative;width:min(100%,calc(100dvh*.6667));aspect-ratio:2/3}
+#c,#u{position:absolute;inset:0;width:100%;height:100%;display:block;touch-action:none;-webkit-touch-callout:none}
+#c{image-rendering:pixelated}
+#u{pointer-events:none}
 </style>
 </head>
 <body>
-<canvas id="c" width="160" height="240"></canvas>
+<div id="wrap"><canvas id="c" width="160" height="240"></canvas><canvas id="u"></canvas></div>
 <script>
-const cv=document.getElementById('c'),ctx=cv.getContext('2d');
+const cv=document.getElementById('c'),ctx=cv.getContext('2d'),uc=document.getElementById('u'),uctx=uc.getContext('2d');
 ctx.imageSmoothingEnabled=false;
 const W=160,H=240,HZ=86,Z0=40,RH=70,PY=200,BR=H-34;
 const P={d:'#0b260b',a:'#0f380f',b:'#1f4d1c',c:'#306230',e:'#4a7a1e',f:'#6a9a1a',g:'#8bac0f',h:'#9bbc0f',i:'#b6d44a',j:'#d4e88a'};
@@ -67,7 +70,6 @@ function treeS(kind){
   for(let y=0;y<14;y++){const w=Math.round(14*Math.sqrt(1-((y-7)/7)**2)),x=8-(w>>1);r(x,y,w,1,P.c);r(x,y,Math.max(1,w/3|0),1,P.e)}});
  return mk(14,8,r=>{for(let y=0;y<8;y++){const w=Math.round(14*Math.sqrt(1-((y-8)/8)**2)),x=7-(w>>1);r(x,y,w,1,P.c);r(x,y,Math.max(1,w/3|0),1,P.e)}})}
 function bikeS(lit){return mk(14,20,(r,g)=>{
- r(2,19,10,1,P.d);
  r(5,14,4,5,P.a);r(6,14,1,5,P.c);
  r(2,9,2,4,P.b);r(10,9,2,4,P.b);r(2,13,2,1,P.d);r(10,13,2,1,P.d);
  r(4,10,6,3,P.b);r(4,12,6,1,lit?P.j:P.f);
@@ -100,10 +102,11 @@ const ROUTES=[
  {name:'THE GAUNTLET',len:13000,seed:83,sharp:1.6,gap:.65,spd:25}];
 let state='title',menuFrom='title',pos=0,px=0,speed=0,cars=[],lives=3,inv=0,t=0,spawnT=1,bg=0,overT=0,blink=0,braking=false,bothT=0,sc=0,
  diff=1,rd=1,mode='inf',runMode='inf',nRoutes=5,routes=[],ri=0,rt=0,crashes=0,clT=0,tourTime=0,restored=false,newBest=false,bestT=0,
- confirmReset=false,quitConfirm=false,his=[0,0,0,0],btns=[],holdBtn=null,toast='',toastT=0,holdDir=0,holdT=0,lean=0;
-const BUILD='v4';
+ confirmReset=false,quitConfirm=false,his=[0,0,0,0],btns=[],holdBtn=null,toast='',toastT=0,holdDir=0,holdT=0,lean=0,dk=0,tm=2,rtm=2;
+const BUILD='v6';
 try{const d0=localStorage.getItem('rr-diff');if(d0!==null)diff=Math.min(3,Math.max(0,+d0||0));
  if(localStorage.getItem('rr-mode')==='tour')mode='tour';
+ const t0=localStorage.getItem('rr-tm');if(t0!==null)tm=Math.min(2,Math.max(0,+t0||0));
  const n0=+localStorage.getItem('rr-n');if(n0)nRoutes=Math.min(7,Math.max(3,n0));
  for(let i=0;i<4;i++)his[i]=+localStorage.getItem('rr-hi'+i)||(i===1?+localStorage.getItem('rr-hi'):0)||0}catch(e){}
 rd=diff;
@@ -114,7 +117,7 @@ function reset(){pos=0;px=0;speed=0;cars=[];inv=0;t=0;spawnT=1;bg=0;sc=0;lean=0;
 function buildTour(n){const r=[];for(let i=0;i<n;i++){const d=ROUTES[Math.round(i*6/(n-1))];r.push(Object.assign({},d,{sec:makeSections(d.seed,d.sharp,d.len)}))}return r}
 function startRoute(){const R=routes[ri];setTrack(R.sec);reset();rt=0;crashes=0;clT=0;state='play'}
 function nextRoute(){ri++;startRoute()}
-function startGame(){rd=diff;runMode=mode;CM=DIFF[rd].cm;lives=DIFF[rd].lives;tourTime=0;ri=0;quitConfirm=false;
+function startGame(){rd=diff;runMode=mode;rtm=tm;CM=DIFF[rd].cm;lives=DIFF[rd].lives;tourTime=0;ri=0;quitConfirm=false;
  if(runMode==='tour'){routes=buildTour(nRoutes);startRoute()}else{routes=[];setTrack();reset();state='play'}}
 function toTitle(){state='title';lean=0;runMode='inf';routes=[];setTrack();sc=0;inv=0;quitConfirm=false}
 function finishRoute(){
@@ -126,6 +129,15 @@ function finishRoute(){
  }else{
   if(lives<D.lives&&(D.rs===2||(D.rs===1&&crashes===0))){lives++;restored=true}
   state='results'}}
+// time of day: 0 = full day, 1 = full night. Cycle = day 70s, dusk 25s, night 60s, dawn 25s.
+const ss=u=>u*u*(3-2*u),TCYC=180;
+function phaseDk(tt){tt=((tt%TCYC)+TCYC)%TCYC;if(tt<70)return 0;if(tt<95)return ss((tt-70)/25);if(tt<155)return 1;return 1-ss((tt-155)/25)}
+function dkTarget(){
+ const idle=state==='title'||(state==='menu'&&menuFrom==='title'),m=idle?tm:rtm;
+ if(m===0)return 0;if(m===1)return 1;if(idle)return 0;
+ if(runMode==='tour'&&routes[ri])return phaseDk(155*(ri+Math.min(1,pos/routes[ri].len))/routes.length);
+ return phaseDk(t)}
+function cycleTm(){tm=(tm+1)%3;save('rr-tm',tm)}
 function drawFinish(p,y,yi){
  const rw=RH*p,x0=CX[yi]-rw*1.12,wd=rw*2.24,n=14,sw=wd/n,ph=Math.max(2,Math.round(28*p)),bh=Math.max(2,Math.round(8*p)),py=Math.round(y),sh=Math.max(1,Math.round(3*p));
  ctx.fillStyle=P.a;ctx.fillRect(Math.round(x0)-sh,py-ph,sh,ph);ctx.fillRect(Math.round(x0+wd),py-ph,sh,ph);
@@ -195,6 +207,7 @@ function update(dt){
  if(holdBtn&&!holdBtn.fired){holdBtn.t+=dt;if(holdBtn.t>=.8){holdBtn.fired=true;holdBtn.hold()}}
  if(state==='over'||state==='results'||state==='tourdone')overT+=dt;
  if(state==='paused'||(state==='menu'&&menuFrom==='paused')||state==='results'||state==='tourdone')return;
+ dk+=(dkTarget()-dk)*Math.min(1,dt*3);
  if(state==='cleared'){lean*=.92;clT+=dt;speed=Math.max(0,speed-55*dt);pos+=speed*dt;braking=false;if(clT>2.2)finishRoute();return}
  if(state!=='play'){lean*=.9;pos+=50*dt;speed=50;bg+=dt*2;braking=false;return}
  const D=DIFF[rd],R=runMode==='tour'?routes[ri]:null;
@@ -247,16 +260,22 @@ function update(dt){
    cars.push({z,lane,ty,st:0,cd:1+Math.random()*2,tm:0,dir:0,to:0,v:ty===2?38+Math.random()*15:45+Math.random()*40})}
 }
 
-function T(s,x,y,col,al){ctx.fillStyle=col;ctx.textAlign=al||'left';ctx.fillText(s,x,y)}
+let UK=1;
+function T(s,x,y,col,al){const m=/(\d+(?:\.\d+)?)px/.exec(ctx.font),sz=m?+m[1]:8;
+ uctx.font='bold '+(sz*UK)+'px "Courier New",ui-monospace,Menlo,Consolas,monospace';
+ uctx.fillStyle=col;uctx.textAlign=al||'left';uctx.textBaseline='top';uctx.fillText(s,x*UK,y*UK)}
 const SKY=[P.g,'#95b60f',P.h,'#a8c82a',P.i];
+const STARS=[];for(let i=0;i<30;i++)STARS.push([(i*53+17)%W,27+(i*29)%26,i]);
 
 function render(){
+ {const r=cv.getBoundingClientRect(),dpr=typeof devicePixelRatio!=='undefined'?devicePixelRatio:1,w=Math.max(160,Math.round(r.width*dpr));
+  if(uc.width!==w){uc.width=w;uc.height=Math.round(w*1.5)}UK=uc.width/W;uctx.clearRect(0,0,uc.width,uc.height)}
  ctx.save();
  if(state==='play'&&(inv>1.2||Math.abs(px)>1.05))ctx.translate(Math.round((Math.random()-.5)*3),0);
  // sky, sun, mountains
  const bh=Math.ceil(HZ/SKY.length);
  SKY.forEach((c,i)=>{ctx.fillStyle=c;ctx.fillRect(0,i*bh,W,bh)});
- disc(118,48,10,P.i);disc(118,48,7,P.j);
+ {const sy=Math.round(48+(HZ+14-48)*dk);disc(118,sy,10,P.i);disc(118,sy,7,P.j)}
  for(let x=0;x<W;x++){
   let h=16+9*Math.sin((x+bg*.5)*.05+1)+5*Math.sin((x+bg*.5)*.13);
   ctx.fillStyle=P.f;ctx.fillRect(x,Math.round(HZ-h),1,Math.round(h));
@@ -281,7 +300,7 @@ function render(){
   if(b){ctx.fillStyle=P.e;const dw=Math.max(1,Math.round(rw*.04));ctx.fillRect(Math.round(cx-dw/2),y,dw,1)}
  }
  // sprites sorted far to near
- const L=[];
+ const L=[];let fin=null;const lights=[];
  for(let i=Math.floor(pos/36);i<=Math.floor((pos+600)/36);i++){
   const hh=(Math.imul(i,2654435761)>>>0);
   if((hh>>>6)%4===0)continue;
@@ -294,14 +313,35 @@ function render(){
   const zr=o.z-pos;if(zr<-8)continue;
   const p=Z0/(zr+Z0),y=HZ+p*(H-HZ),yi=Math.min(H-1,Math.max(HZ+1,Math.round(y)));
   if(o.k==='p'){
-   if(state!=='over'&&!(inv>0&&Math.floor(inv*10)%2)){ctx.save();ctx.translate(Math.round(W/2+lean*9),PY);ctx.rotate(lean);spr(braking?PLB:PL,0,0,RH*PP*.62*14/24);ctx.restore()}
-  }else if(o.k==='f')drawFinish(p,y,yi);
-  else if(o.k==='c'){const w=RH*p*.62,cx=CX[yi]+o.off*RH*p,yb=Math.round(y);spr(TR[o.ty],cx,yb,w);
-   if(o.sg&&Math.floor(blink*5)%2){const q=Math.max(2,Math.round(w*.16)),h=w*TR[o.ty].height/TR[o.ty].width,bx=Math.round(cx+o.sg*w*.46-q/2),by=Math.round(yb-h*.5);
-    ctx.fillStyle=P.a;ctx.fillRect(bx-1,by-1,q+2,q+2);ctx.fillStyle=P.j;ctx.fillRect(bx,by,q,q)}}
+   if(state!=='over'&&!(inv>0&&Math.floor(inv*10)%2)){const sx=Math.round(W/2+lean*9);ctx.fillStyle=P.d;ctx.fillRect(sx-7,PY-2,14,2);ctx.fillRect(sx-5,PY-3,10,1);
+   ctx.save();ctx.translate(sx,PY);ctx.rotate(lean);spr(braking?PLB:PL,0,0,RH*PP*.62*14/24);ctx.restore()}
+  }else if(o.k==='f')fin={p,y,yi};
+  else if(o.k==='c'){const w=RH*p*.62,cx=CX[yi]+o.off*RH*p,yb=Math.round(y),im=TR[o.ty];
+   const fz=Math.max(0,Math.min(1,(zr-110)/200));ctx.globalAlpha=1-dk*fz*.95;spr(im,cx,yb,w);ctx.globalAlpha=1;
+   lights.push({cx,yb,w,h:w*im.height/im.width,sg:o.sg})}
   else if(zr>-2)spr(TREES[o.ty],CX[yi]+o.off*RH*p,Math.round(y),RH*p*(o.ty===2?.4:.7));
  }
  ctx.restore();
+ // night: darkness by row (headlight pool near the bike), then stars, moon, lights
+ if(dk>.01){
+  ctx.fillStyle=P.d;
+  for(let y=0;y<H;y+=2){
+   const q=(y-HZ)/(H-HZ),a=y<HZ?.82-.3*(y/HZ):.82-.5*Math.pow(q,1.5);
+   ctx.globalAlpha=a*dk;ctx.fillRect(0,y,W,2)}
+  ctx.globalAlpha=1;
+  ctx.fillStyle=P.j;
+  for(const st of STARS){ctx.globalAlpha=dk*Math.max(0,.45+.55*Math.sin(blink*2.5+st[2]));ctx.fillRect(st[0],st[1],1,1)}
+  ctx.globalAlpha=Math.min(1,dk*1.3);disc(40,42,6,P.j);disc(42,40,5,P.i);ctx.globalAlpha=1}
+ if(fin)drawFinish(fin.p,fin.y,fin.yi);
+ const bl=Math.floor(blink*5)%2;
+ for(const l of lights){
+  if(dk>.05){ctx.globalAlpha=Math.min(1,dk*1.2);const q=Math.max(1,Math.round(l.w*.13)),ty=Math.round(l.yb-l.h*.38);
+   ctx.fillStyle=P.j;ctx.fillRect(Math.round(l.cx-l.w*.34-q/2),ty,q,q);ctx.fillRect(Math.round(l.cx+l.w*.34-q/2),ty,q,q);ctx.globalAlpha=1}
+  if(l.sg&&bl){const q=Math.max(2,Math.round(l.w*.16)),bx=Math.round(l.cx+l.sg*l.w*.46-q/2),by=Math.round(l.yb-l.h*.5);
+   ctx.fillStyle=P.a;ctx.fillRect(bx-1,by-1,q+2,q+2);ctx.fillStyle=P.j;ctx.fillRect(bx,by,q,q)}}
+ if(dk>.05&&state!=='over'&&!(inv>0&&Math.floor(inv*10)%2)){
+  ctx.globalAlpha=Math.min(1,dk*1.2);ctx.fillStyle=braking?P.j:P.i;const bw=braking?7:5;
+  ctx.fillRect(Math.round(W/2+lean*9-bw/2),PY-11,bw,2);ctx.globalAlpha=1}
  // HUD
  btns=[];
  const D=DIFF[diff],tour=runMode==='tour',R=tour?routes[ri]:null;
@@ -361,13 +401,14 @@ function render(){
   btn(30,96,100,16,'RESUME',resume,1);btn(30,116,100,16,'RESTART',startGame);btn(30,136,100,16,'MENU',openMenu);
   btn(30,156,100,16,quitConfirm?'TAP AGAIN TO QUIT':'QUIT',quit,quitConfirm)
  }else if(state==='menu'){
-  panel(14,44,W-28,156);big('MENU',52,P.j);
-  if(menuFrom==='paused')T('APPLIES NEXT RUN',W/2,68,P.g,'center');
-  btn(26,80,W-52,18,'MODE: '+(mode==='tour'?'TOUR':'INFINITE'),cycleMode);
-  btn(26,102,24,18,'-',()=>chRoutes(-1));btn(52,102,56,18,'ROUTES '+nRoutes,()=>{},0);btn(110,102,24,18,'+',()=>chRoutes(1));
-  btn(26,124,W-52,18,'DIFFICULTY: '+D.n,cycleDiff);
-  btn(26,146,W-52,18,confirmReset?'TAP TO CONFIRM':'RESET BEST SCORES',resetBest,confirmReset);
-  btn(26,172,W-52,18,'BACK',closeMenu,1)
+  panel(14,44,W-28,160);big('MENU',52,P.j);
+  if(menuFrom==='paused')T('APPLIES NEXT RUN',W/2,64,P.g,'center');
+  btn(26,78,W-52,18,'MODE: '+(mode==='tour'?'TOUR':'INFINITE'),cycleMode);
+  btn(26,98,24,18,'-',()=>chRoutes(-1));btn(52,98,56,18,'ROUTES '+nRoutes,()=>{},0);btn(110,98,24,18,'+',()=>chRoutes(1));
+  btn(26,118,W-52,18,'DIFFICULTY: '+D.n,cycleDiff);
+  btn(26,138,W-52,18,'TIME: '+['DAY','NIGHT','CYCLE'][tm],cycleTm);
+  btn(26,158,W-52,18,confirmReset?'TAP TO CONFIRM':'RESET BEST SCORES',resetBest,confirmReset);
+  btn(26,182,W-52,18,'BACK',closeMenu,1)
  }
  if(state==='menu'){ctx.fillStyle=P.a;ctx.fillRect(52,206,56,12);T('BUILD '+BUILD,W/2,208,P.h,'center')}
  if(toastT>0){ctx.fillStyle=P.a;ctx.fillRect(18,H-40,W-36,18);ctx.fillStyle=P.j;ctx.fillRect(18,H-40,W-36,1);ctx.fillRect(18,H-23,W-36,1);
