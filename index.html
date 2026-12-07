@@ -85,10 +85,10 @@ function disc(cx,cy,rad,col){ctx.fillStyle=col;for(let dy=-rad;dy<=rad;dy++){con
 
 // ---- state ----
 const DIFF=[
- {n:'EASY',sp:105,gap:1.35,ramp:.35,lives:3,cm:.85,rs:2},
- {n:'NORMAL',sp:120,gap:1,ramp:.5,lives:3,cm:1,rs:1},
- {n:'HARD',sp:135,gap:.75,ramp:.7,lives:3,cm:1.1,rs:0},
- {n:'EXPERT',sp:150,gap:.6,ramp:.9,lives:1,cm:1.35,rs:0}];
+ {n:'EASY',sp:105,gap:1.35,ramp:.35,lives:3,cm:.85,rs:2,lc:0,sig:1,wv:0},
+ {n:'NORMAL',sp:120,gap:1,ramp:.5,lives:3,cm:1,rs:1,lc:0,sig:1,wv:0},
+ {n:'HARD',sp:135,gap:.75,ramp:.7,lives:3,cm:1.1,rs:0,lc:.6,sig:.9,wv:0},
+ {n:'EXPERT',sp:150,gap:.6,ramp:.9,lives:1,cm:1.35,rs:0,lc:1,sig:.7,wv:1}];
 // rs = life restore after a route: 2 any finish, 1 clean finish, 0 never
 const ROUTES=[
  {name:'COAST ROAD',len:7000,seed:11,sharp:.7,gap:1.3,spd:-10},
@@ -100,7 +100,8 @@ const ROUTES=[
  {name:'THE GAUNTLET',len:13000,seed:83,sharp:1.6,gap:.65,spd:25}];
 let state='title',menuFrom='title',pos=0,px=0,speed=0,cars=[],lives=3,inv=0,t=0,spawnT=1,bg=0,overT=0,blink=0,braking=false,bothT=0,sc=0,
  diff=1,rd=1,mode='inf',runMode='inf',nRoutes=5,routes=[],ri=0,rt=0,crashes=0,clT=0,tourTime=0,restored=false,newBest=false,bestT=0,
- confirmReset=false,quitConfirm=false,his=[0,0,0,0],btns=[];
+ confirmReset=false,quitConfirm=false,his=[0,0,0,0],btns=[],holdBtn=null,toast='',toastT=0,holdDir=0,holdT=0,lean=0;
+const BUILD='v4';
 try{const d0=localStorage.getItem('rr-diff');if(d0!==null)diff=Math.min(3,Math.max(0,+d0||0));
  if(localStorage.getItem('rr-mode')==='tour')mode='tour';
  const n0=+localStorage.getItem('rr-n');if(n0)nRoutes=Math.min(7,Math.max(3,n0));
@@ -109,13 +110,13 @@ rd=diff;
 function save(k,v){try{localStorage.setItem(k,v)}catch(e){}}
 function fmt(x){const m=Math.floor(x/60),r=x-m*60;return m+':'+(r<10?'0':'')+r.toFixed(1)}
 const CX=new Float32Array(H),PP=(PY-HZ)/(H-HZ),PZ=Z0/PP-Z0;
-function reset(){pos=0;px=0;speed=0;cars=[];inv=0;t=0;spawnT=1;bg=0;sc=0}
+function reset(){pos=0;px=0;speed=0;cars=[];inv=0;t=0;spawnT=1;bg=0;sc=0;lean=0;holdT=0;holdDir=0}
 function buildTour(n){const r=[];for(let i=0;i<n;i++){const d=ROUTES[Math.round(i*6/(n-1))];r.push(Object.assign({},d,{sec:makeSections(d.seed,d.sharp,d.len)}))}return r}
 function startRoute(){const R=routes[ri];setTrack(R.sec);reset();rt=0;crashes=0;clT=0;state='play'}
 function nextRoute(){ri++;startRoute()}
 function startGame(){rd=diff;runMode=mode;CM=DIFF[rd].cm;lives=DIFF[rd].lives;tourTime=0;ri=0;quitConfirm=false;
  if(runMode==='tour'){routes=buildTour(nRoutes);startRoute()}else{routes=[];setTrack();reset();state='play'}}
-function toTitle(){state='title';runMode='inf';routes=[];setTrack();sc=0;inv=0;quitConfirm=false}
+function toTitle(){state='title';lean=0;runMode='inf';routes=[];setTrack();sc=0;inv=0;quitConfirm=false}
 function finishRoute(){
  tourTime+=rt;overT=0;restored=false;const D=DIFF[rd];
  if(ri>=routes.length-1){
@@ -152,17 +153,26 @@ function cont(){if(state==='title')startGame();
  else if(state==='over'&&overT>.7)toTitle();
  else if(state==='results'&&overT>.7)nextRoute();
  else if(state==='tourdone'&&overT>.7)toTitle()}
+function showToast(m){toast=m;toastT=2.5}
+async function hardRefresh(){
+ showToast('UPDATING...');
+ try{
+  if('serviceWorker' in navigator){const rs=await navigator.serviceWorker.getRegistrations();await Promise.all(rs.map(r=>r.unregister()))}
+  if(typeof caches!=='undefined'){const ks=await caches.keys();await Promise.all(ks.map(k=>caches.delete(k)))}
+ }catch(e){}
+ setTimeout(()=>{location.replace(location.pathname+'?r='+Date.now())},600)}
 // returns true when the tap was UI (so it should not steer)
-function press(cx,cy){
+function press(cx,cy,id){
  if(state==='play'){if(cy<26){if(cx>=84&&cx<=116)pause();return true}return false}
  const b=btns.find(b=>cx>=b.x&&cx<b.x+b.w&&cy>=b.y&&cy<b.y+b.h);
- if(b){b.fn();return true}
+ if(b){if(b.hold){holdBtn={x:b.x,y:b.y,id,t:0,fired:false,fn:b.fn,hold:b.hold}}else b.fn();return true}
  cont();return true}
 addEventListener('pointerdown',e=>{const r=cv.getBoundingClientRect(),
  cx=(e.clientX-r.left)/r.width*W,cy=(e.clientY-r.top)/r.height*H;
- if(!press(cx,cy))ptr[e.pointerId]={x:e.clientX}});
+ if(!press(cx,cy,e.pointerId))ptr[e.pointerId]={x:e.clientX}});
 addEventListener('pointermove',e=>{if(ptr[e.pointerId])ptr[e.pointerId].x=e.clientX});
-['pointerup','pointercancel'].forEach(n=>addEventListener(n,e=>{delete ptr[e.pointerId]}));
+['pointerup','pointercancel'].forEach(n=>addEventListener(n,e=>{delete ptr[e.pointerId];
+ if(holdBtn&&holdBtn.id===e.pointerId){if(n==='pointerup'&&!holdBtn.fired&&holdBtn.t<.8)holdBtn.fn();holdBtn=null}}));
 addEventListener('contextmenu',e=>e.preventDefault());
 ['touchstart','touchmove'].forEach(n=>cv.addEventListener(n,e=>e.preventDefault(),{passive:false}));
 document.addEventListener('visibilitychange',()=>{if(document.hidden)pause()});
@@ -181,10 +191,12 @@ addEventListener('keyup',e=>{
 
 function update(dt){
  blink+=dt;
+ if(toastT>0)toastT-=dt;
+ if(holdBtn&&!holdBtn.fired){holdBtn.t+=dt;if(holdBtn.t>=.8){holdBtn.fired=true;holdBtn.hold()}}
  if(state==='over'||state==='results'||state==='tourdone')overT+=dt;
  if(state==='paused'||(state==='menu'&&menuFrom==='paused')||state==='results'||state==='tourdone')return;
- if(state==='cleared'){clT+=dt;speed=Math.max(0,speed-55*dt);pos+=speed*dt;braking=false;if(clT>2.2)finishRoute();return}
- if(state!=='play'){pos+=50*dt;speed=50;bg+=dt*2;braking=false;return}
+ if(state==='cleared'){lean*=.92;clT+=dt;speed=Math.max(0,speed-55*dt);pos+=speed*dt;braking=false;if(clT>2.2)finishRoute();return}
+ if(state!=='play'){lean*=.9;pos+=50*dt;speed=50;bg+=dt*2;braking=false;return}
  const D=DIFF[rd],R=runMode==='tour'?routes[ri]:null;
  t+=dt;rt+=dt;inv=Math.max(0,inv-dt);
  const off=Math.abs(px)>1.05,cap=off?55:R?D.sp+R.spd:D.sp+Math.min(60,t*D.ramp);
@@ -192,11 +204,35 @@ function update(dt){
  if(braking)speed=Math.max(22,speed-140*dt);
  else speed=speed<cap?Math.min(cap,speed+45*dt):Math.max(cap,speed-150*dt);
  const c=curveAt(pos+8);
- px+=steer()*1.8*dt-c*speed*dt*.004;
+ const sd=steer();
+ if(sd===0){holdT=0;holdDir=0}else if(Math.sign(sd)!==holdDir){holdDir=Math.sign(sd);holdT=0}else holdT+=dt;
+ const rate=1.8*(.6+.5*Math.min(1,holdT/.3))*(1+Math.max(0,speed-100)/100);
+ px+=sd*rate*dt-c*speed*dt*.004;
+ lean+=(sd*(.12+.16*Math.min(1,speed/180))-lean)*Math.min(1,dt*12);
  px=Math.max(-1.6,Math.min(1.6,px));
  pos+=speed*dt;bg+=c*speed*dt*.08;sc=Math.floor(pos/5);
  if(R&&pos>=R.len){state='cleared';clT=0;return}
  for(const k of cars)k.z+=k.v*dt;
+ {const pz=pos+PZ,lm=R?(.5+.5*ri/Math.max(1,routes.length-1)):1,lc=D.lc*lm;
+  const busy=(k,tl)=>cars.some(j=>j!==k&&Math.abs((j.to||j.lane)-tl)<.6&&Math.abs(j.z-k.z)<50)||(Math.abs(px-tl)<.6&&Math.abs(k.z-pz)<60);
+  for(const k of cars){
+   if(k.st===0){
+    k.cd-=dt;
+    if(lc>0&&k.ty!==2&&k.cd<=0){
+     const dz=k.z-pz;
+     if(dz>170||dz<-20){
+      const pass=cars.some(j=>j!==k&&Math.abs(j.lane-k.lane)<.3&&j.z>k.z&&j.z-k.z<100&&k.v>j.v+3);
+      if((pass&&Math.random()<dt*2*lc)||(D.wv&&Math.random()<dt*.15*lc)){
+       const tl=k.lane<0?.5:-.5;
+       if(!busy(k,tl)){k.st=1;k.tm=D.sig;k.to=tl;k.dir=tl>k.lane?1:-1}}}}
+   }else if(k.st===1){
+    k.tm-=dt;
+    if(k.tm<=0){const dz=k.z-pz;
+     if((dz>90||dz<-20)&&!busy(k,k.to))k.st=2;else{k.st=0;k.cd=1.5;k.to=0;k.dir=0}}
+   }else{
+    k.lane+=k.dir*dt*1.25;
+    if((k.dir>0&&k.lane>=k.to)||(k.dir<0&&k.lane<=k.to)){k.lane=k.to;k.st=0;k.cd=2+Math.random()*2;k.to=0;k.dir=0}
+   }}}
  cars=cars.filter(k=>k.z>pos-30);
  if(inv<=0)for(const k of cars){
   if(Math.abs(k.z-pos-PZ)<3&&Math.abs(k.lane-px)<.4){
@@ -208,7 +244,7 @@ function update(dt){
   spawnT=Math.max(.4,(R?1.25:Math.max(.6,1.7-t*.01))*D.gap*(R?R.gap:1)*(.6+Math.random()*.8));
   const lane=Math.random()<.5?-.5:.5,z=pos+560,ty=Math.floor(Math.random()*3);
   if((!R||z<R.len-40)&&!cars.some(k=>Math.abs(k.z-z)<70&&k.lane!==lane))
-   cars.push({z,lane,ty,v:ty===2?38+Math.random()*15:45+Math.random()*40})}
+   cars.push({z,lane,ty,st:0,cd:1+Math.random()*2,tm:0,dir:0,to:0,v:ty===2?38+Math.random()*15:45+Math.random()*40})}
 }
 
 function T(s,x,y,col,al){ctx.fillStyle=col;ctx.textAlign=al||'left';ctx.fillText(s,x,y)}
@@ -250,7 +286,7 @@ function render(){
   const hh=(Math.imul(i,2654435761)>>>0);
   if((hh>>>6)%4===0)continue;
   L.push({z:i*36,k:'s',ty:(hh>>>1)%3,off:((hh&1)?1:-1)*(1.3+((hh>>>3)%5)*.22)})}
- for(const c of cars)if(c.z-pos<600)L.push({z:c.z,k:'c',ty:c.ty,off:c.lane});
+ for(const c of cars)if(c.z-pos<600)L.push({z:c.z,k:'c',ty:c.ty,off:c.lane,sg:c.st?c.dir:0});
  if(runMode==='tour'&&routes[ri])L.push({z:routes[ri].len,k:'f'});
  L.push({z:pos+PZ,k:'p'});
  L.sort((a,b)=>b.z-a.z);
@@ -258,9 +294,11 @@ function render(){
   const zr=o.z-pos;if(zr<-8)continue;
   const p=Z0/(zr+Z0),y=HZ+p*(H-HZ),yi=Math.min(H-1,Math.max(HZ+1,Math.round(y)));
   if(o.k==='p'){
-   if(state!=='over'&&!(inv>0&&Math.floor(inv*10)%2)){ctx.save();ctx.translate(Math.round(W/2+steer()*1.5),PY);ctx.rotate(steer()*.14);spr(braking?PLB:PL,0,0,RH*PP*.62*14/24);ctx.restore()}
+   if(state!=='over'&&!(inv>0&&Math.floor(inv*10)%2)){ctx.save();ctx.translate(Math.round(W/2+lean*9),PY);ctx.rotate(lean);spr(braking?PLB:PL,0,0,RH*PP*.62*14/24);ctx.restore()}
   }else if(o.k==='f')drawFinish(p,y,yi);
-  else if(o.k==='c')spr(TR[o.ty],CX[yi]+o.off*RH*p,Math.round(y),RH*p*.62);
+  else if(o.k==='c'){const w=RH*p*.62,cx=CX[yi]+o.off*RH*p,yb=Math.round(y);spr(TR[o.ty],cx,yb,w);
+   if(o.sg&&Math.floor(blink*5)%2){const q=Math.max(2,Math.round(w*.16)),h=w*TR[o.ty].height/TR[o.ty].width,bx=Math.round(cx+o.sg*w*.46-q/2),by=Math.round(yb-h*.5);
+    ctx.fillStyle=P.a;ctx.fillRect(bx-1,by-1,q+2,q+2);ctx.fillStyle=P.j;ctx.fillRect(bx,by,q,q)}}
   else if(zr>-2)spr(TREES[o.ty],CX[yi]+o.off*RH*p,Math.round(y),RH*p*(o.ty===2?.4:.7));
  }
  ctx.restore();
@@ -285,10 +323,11 @@ function render(){
  const panel=(x,y,w,h)=>{ctx.fillStyle=P.a;ctx.fillRect(x,y,w,h);ctx.fillStyle=P.j;ctx.fillRect(x+2,y+2,w-4,h-4);ctx.fillStyle=P.a;ctx.fillRect(x+4,y+4,w-8,h-8)};
  const big=(s,y,c)=>{ctx.font='bold 13px "Courier New",monospace';T(s,W/2,y,c,'center');ctx.font='bold 8px "Courier New",monospace'};
  const shad=(s,y,c,big)=>{ctx.font=(big?'bold 13px':'bold 8px')+' "Courier New",monospace';T(s,W/2+1,y+1,P.a,'center');T(s,W/2,y,c,'center');ctx.font='bold 8px "Courier New",monospace'};
- const btn=(x,y,w,h,label,fn,sel)=>{btns.push({x,y,w,h,fn});
+ const btn=(x,y,w,h,label,fn,sel,hold)=>{btns.push({x,y,w,h,fn,hold});
   ctx.fillStyle=P.a;ctx.fillRect(x,y,w,h);ctx.fillStyle=sel?P.j:P.e;
   ctx.fillRect(x,y,w,1);ctx.fillRect(x,y+h-1,w,1);ctx.fillRect(x,y,1,h);ctx.fillRect(x+w-1,y,1,h);
-  T(label,x+w/2,y+(h-8)/2+1,sel?P.j:P.h,'center')};
+  T(label,x+w/2,y+(h-8)/2+1,sel?P.j:P.h,'center');
+  if(holdBtn&&holdBtn.x===x&&holdBtn.y===y){ctx.fillStyle=P.j;ctx.fillRect(x+1,y+h-3,Math.round((w-2)*Math.min(1,holdBtn.t/.8)),2)}};
  ctx.font='bold 8px "Courier New",monospace';
  const blinkOn=Math.floor(blink*2)%2;
  if(pl&&tour&&rt<2.2){shad('ROUTE '+(ri+1)+' OF '+routes.length,36,P.j,1);shad(R.name,54,P.i)}
@@ -298,7 +337,7 @@ function render(){
   T((mode==='tour'?'TOUR '+nRoutes+' ROUTES':'INFINITE')+' - '+D.n,W/2,99,P.i,'center');
   T('TAP SIDES TO STEER',W/2,109,P.g,'center');T('BOTH SIDES = BRAKE',W/2,119,P.g,'center');
   if(blinkOn)T('- TAP TO START -',W/2,132,P.j,'center');
-  btn(48,154,64,16,'MENU',openMenu)
+  btn(48,154,64,16,'MENU',openMenu,0,hardRefresh)
  }else if(state==='over'){
   panel(14,64,W-28,76);
   if(tour){big('TOUR OVER',74,P.j);T('ROUTE '+(ri+1)+' OF '+routes.length,W/2,98,P.i,'center');T('TIME '+fmt(tourTime+rt),W/2,110,P.g,'center')}
@@ -330,6 +369,9 @@ function render(){
   btn(26,146,W-52,18,confirmReset?'TAP TO CONFIRM':'RESET BEST SCORES',resetBest,confirmReset);
   btn(26,172,W-52,18,'BACK',closeMenu,1)
  }
+ if(state==='menu'){ctx.fillStyle=P.a;ctx.fillRect(52,206,56,12);T('BUILD '+BUILD,W/2,208,P.h,'center')}
+ if(toastT>0){ctx.fillStyle=P.a;ctx.fillRect(18,H-40,W-36,18);ctx.fillStyle=P.j;ctx.fillRect(18,H-40,W-36,1);ctx.fillRect(18,H-23,W-36,1);
+  ctx.font='bold 8px "Courier New",monospace';T(toast,W/2,H-35,P.j,'center')}
 }
 
 let last=performance.now(),acc=0;
@@ -339,6 +381,7 @@ function loop(n){
  render();requestAnimationFrame(loop)}
 requestAnimationFrame(loop);
 </script>
-<script>if('serviceWorker' in navigator){addEventListener('load',()=>{navigator.serviceWorker.register('sw.js').catch(()=>{})})}</script>
+<script>if(location.search.indexOf('r=')>-1)history.replaceState(null,'',location.pathname);
+if('serviceWorker' in navigator){addEventListener('load',()=>{navigator.serviceWorker.register('sw.js').catch(()=>{})})}</script>
 </body>
 </html>
