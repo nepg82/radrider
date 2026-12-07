@@ -73,28 +73,53 @@ function spr(img,cx,yb,w){const h=w*img.height/img.width;ctx.drawImage(img,Math.
 function disc(cx,cy,rad,col){ctx.fillStyle=col;for(let dy=-rad;dy<=rad;dy++){const w=Math.round(Math.sqrt(rad*rad-dy*dy));ctx.fillRect(cx-w,cy+dy,w*2,1)}}
 
 // ---- state ----
-let state='title',pos=0,px=0,speed=0,cars=[],lives=3,inv=0,t=0,spawnT=1,bg=0,overT=0,hi=0,blink=0,braking=false,bothT=0;
-try{hi=+localStorage.getItem('rr-hi')||0}catch(e){}
+const DIFF=[{n:'EASY',sp:105,gap:1.35,ramp:.35},{n:'NORMAL',sp:120,gap:1,ramp:.5},{n:'HARD',sp:135,gap:.75,ramp:.7}];
+let state='title',menuFrom='title',pos=0,px=0,speed=0,cars=[],lives=3,inv=0,t=0,spawnT=1,bg=0,overT=0,blink=0,braking=false,bothT=0,sc=0,diff=1,confirmReset=false,his=[0,0,0],btns=[];
+try{const d0=localStorage.getItem('rr-diff');if(d0!==null)diff=Math.min(2,Math.max(0,+d0||0));
+ for(let i=0;i<3;i++)his[i]=+localStorage.getItem('rr-hi'+i)||(i===1?+localStorage.getItem('rr-hi'):0)||0}catch(e){}
+function save(k,v){try{localStorage.setItem(k,v)}catch(e){}}
 const CX=new Float32Array(H),PP=(PY-HZ)/(H-HZ),PZ=Z0/PP-Z0;
-function reset(){pos=0;px=0;speed=0;cars=[];lives=3;inv=0;t=0;spawnT=1;bg=0}
+function reset(){pos=0;px=0;speed=0;cars=[];lives=3;inv=0;t=0;spawnT=1;bg=0;sc=0}
 
-// ---- input ----
+// ---- input / UI actions ----
 const keys={},ptr={};
 function steer(){let s=(keys.right?1:0)-(keys.left?1:0);
  const r=cv.getBoundingClientRect(),mid=r.left+r.width/2;
- for(const id in ptr)if(!ptr[id].b)s+=ptr[id].x<mid?-1:1;return Math.max(-1,Math.min(1,s))}
+ for(const id in ptr)s+=ptr[id].x<mid?-1:1;return Math.max(-1,Math.min(1,s))}
 function brk(){const r=cv.getBoundingClientRect(),mid=r.left+r.width/2,v=Object.values(ptr);return v.some(q=>q.x<mid)&&v.some(q=>q.x>=mid)}
-function act(){if(state==='title'||(state==='over'&&overT>.7)){reset();state='play'}}
-addEventListener('pointerdown',e=>{ptr[e.pointerId]={x:e.clientX};act()});
+function startGame(){reset();state='play'}
+function toTitle(){state='title';sc=0;lives=3;inv=0}
+function pause(){if(state==='play'){state='paused';for(const k in ptr)delete ptr[k]}}
+function resume(){if(state==='paused')state='play'}
+function openMenu(){menuFrom=state;state='menu';confirmReset=false}
+function closeMenu(){state=menuFrom;confirmReset=false}
+function cycleDiff(){diff=(diff+1)%3;save('rr-diff',diff);confirmReset=false}
+function resetBest(){if(!confirmReset){confirmReset=true;return}
+ his=[0,0,0];for(let i=0;i<3;i++)save('rr-hi'+i,0);save('rr-hi',0);confirmReset=false}
+// returns true when the tap was UI (so it should not steer)
+function press(cx,cy){
+ if(state==='play'){if(cy<26){if(cx>=84&&cx<=116)pause();return true}return false}
+ const b=btns.find(b=>cx>=b.x&&cx<b.x+b.w&&cy>=b.y&&cy<b.y+b.h);
+ if(b){b.fn();return true}
+ if(state==='title')startGame();
+ else if(state==='over'&&overT>.7)toTitle();
+ return true}
+addEventListener('pointerdown',e=>{const r=cv.getBoundingClientRect(),
+ cx=(e.clientX-r.left)/r.width*W,cy=(e.clientY-r.top)/r.height*H;
+ if(!press(cx,cy))ptr[e.pointerId]={x:e.clientX}});
 addEventListener('pointermove',e=>{if(ptr[e.pointerId])ptr[e.pointerId].x=e.clientX});
 ['pointerup','pointercancel'].forEach(n=>addEventListener(n,e=>{delete ptr[e.pointerId]}));
 addEventListener('contextmenu',e=>e.preventDefault());
 ['touchstart','touchmove'].forEach(n=>cv.addEventListener(n,e=>e.preventDefault(),{passive:false}));
+document.addEventListener('visibilitychange',()=>{if(document.hidden)pause()});
+addEventListener('blur',pause);
 addEventListener('keydown',e=>{
  if(e.key==='ArrowLeft'||e.key==='a')keys.left=1;
  if(e.key==='ArrowRight'||e.key==='d')keys.right=1;
  if(e.key==='ArrowDown'||e.key==='s')keys.brake=1;
- if(e.key===' '||e.key==='Enter')act()});
+ if(e.repeat)return;
+ if(e.key==='p'||e.key==='Escape'){if(state==='play')pause();else if(state==='paused')resume();else if(state==='menu')closeMenu()}
+ if(e.key===' '||e.key==='Enter'){if(state==='title')startGame();else if(state==='over'&&overT>.7)toTitle();else resume()}});
 addEventListener('keyup',e=>{
  if(e.key==='ArrowLeft'||e.key==='a')keys.left=0;
  if(e.key==='ArrowRight'||e.key==='d')keys.right=0;
@@ -102,27 +127,28 @@ addEventListener('keyup',e=>{
 
 function update(dt){
  blink+=dt;
+ if(state==='paused'||(state==='menu'&&menuFrom==='paused'))return;
  if(state!=='play'){pos+=50*dt;speed=50;bg+=dt*2;braking=false;if(state==='over')overT+=dt;return}
+ const D=DIFF[diff];
  t+=dt;inv=Math.max(0,inv-dt);
- const off=Math.abs(px)>1.05,cap=off?55:120+Math.min(60,t*.5);
+ const off=Math.abs(px)>1.05,cap=off?55:D.sp+Math.min(60,t*D.ramp);
  bothT=brk()?bothT+dt:0;braking=!!keys.brake||bothT>.1;
  if(braking)speed=Math.max(22,speed-140*dt);
  else speed=speed<cap?Math.min(cap,speed+45*dt):Math.max(cap,speed-150*dt);
  const c=curveAt(pos+8);
  px+=steer()*1.8*dt-c*speed*dt*.004;
  px=Math.max(-1.6,Math.min(1.6,px));
- pos+=speed*dt;bg+=c*speed*dt*.08;
+ pos+=speed*dt;bg+=c*speed*dt*.08;sc=Math.floor(pos/5);
  for(const k of cars)k.z+=k.v*dt;
  cars=cars.filter(k=>k.z>pos-30);
  if(inv<=0)for(const k of cars){
   if(Math.abs(k.z-pos-PZ)<3&&Math.abs(k.lane-px)<.4){
    lives--;inv=1.6;speed=20;
-   if(lives<=0){state='over';overT=0;const s=Math.floor(pos/5);
-    if(s>hi){hi=s;try{localStorage.setItem('rr-hi',hi)}catch(e){}}}
+   if(lives<=0){state='over';overT=0;if(sc>his[diff]){his[diff]=sc;save('rr-hi'+diff,sc)}}
    break}}
  spawnT-=dt;
  if(spawnT<=0){
-  spawnT=Math.max(.6,1.7-t*.01)*(.6+Math.random()*.8);
+  spawnT=Math.max(.6,1.7-t*.01)*D.gap*(.6+Math.random()*.8);
   const lane=Math.random()<.5?-.5:.5,z=pos+560,ty=Math.floor(Math.random()*3);
   if(!cars.some(k=>Math.abs(k.z-z)<70&&k.lane!==lane))
    cars.push({z,lane,ty,v:ty===2?38+Math.random()*15:45+Math.random()*40})}
@@ -133,7 +159,7 @@ const SKY=[P.g,'#95b60f',P.h,'#a8c82a',P.i];
 
 function render(){
  ctx.save();
- if(inv>1.2||Math.abs(px)>1.05)ctx.translate(Math.round((Math.random()-.5)*3),0);
+ if(state==='play'&&(inv>1.2||Math.abs(px)>1.05))ctx.translate(Math.round((Math.random()-.5)*3),0);
  // sky, sun, mountains
  const bh=Math.ceil(HZ/SKY.length);
  SKY.forEach((c,i)=>{ctx.fillStyle=c;ctx.fillRect(0,i*bh,W,bh)});
@@ -180,30 +206,46 @@ function render(){
  }
  ctx.restore();
  // HUD
+ btns=[];
  ctx.font='bold 9px "Courier New",monospace';ctx.textBaseline='top';
  ctx.fillStyle=P.a;ctx.fillRect(0,0,W,24);ctx.fillStyle=P.c;ctx.fillRect(0,24,W,1);ctx.fillStyle=P.b;ctx.fillRect(0,23,W,1);
- T('SC '+String(Math.floor(pos/5)).padStart(5,'0'),4,3,P.h);
+ T('SC '+String(sc).padStart(5,'0'),4,3,P.h);
+ const pl=state==='play';
+ ctx.fillStyle=P.b;ctx.fillRect(90,3,24,17);
+ ctx.fillStyle=pl?P.e:P.c;ctx.fillRect(90,3,24,1);ctx.fillRect(90,19,24,1);ctx.fillRect(90,3,1,17);ctx.fillRect(113,3,1,17);
+ ctx.fillStyle=pl?P.j:P.e;ctx.fillRect(98,7,3,9);ctx.fillRect(103,7,3,9);
  for(let i=0;i<lives;i++)spr(HEL,W-10-i*13,12,11);
  const lit=Math.round(Math.min(1,speed/180)*14);
  for(let i=0;i<14;i++){ctx.fillStyle=i<lit?(i>10?P.j:i>6?P.i:P.g):P.b;ctx.fillRect(4+i*6,15,5,6)}
  T(String(Math.round(speed*1.4)).padStart(3,' ')+'KMH',W-4,14,P.h,'right');
- if(braking&&state==='play')T('BRAKE',W/2,H-14,P.j,'center');
- if(state!=='play'){
-  const ph=state==='title'?84:80;
-  ctx.fillStyle=P.a;ctx.fillRect(14,64,W-28,ph);ctx.fillStyle=P.j;ctx.fillRect(16,66,W-32,ph-4);
-  ctx.fillStyle=P.a;ctx.fillRect(18,68,W-36,ph-8);
-  ctx.font='bold 13px "Courier New",monospace';
-  if(state==='title'){
-   T('RAD',W/2,74,P.i,'center');T('RIDER',W/2,89,P.j,'center');
-   ctx.font='bold 8px "Courier New",monospace';
-   T('TAP SIDES TO STEER',W/2,111,P.g,'center');T('BOTH SIDES = BRAKE',W/2,121,P.g,'center');
-   if(Math.floor(blink*2)%2)T('- TAP TO START -',W/2,136,P.j,'center')
-  }else{
-   T('GAME OVER',W/2,76,P.j,'center');
-   ctx.font='bold 8px "Courier New",monospace';
-   T('SCORE '+Math.floor(pos/5),W/2,98,P.i,'center');
-   T('BEST  '+hi,W/2,110,P.g,'center');
-   if(overT>.7&&Math.floor(blink*2)%2)T('- TAP TO RETRY -',W/2,128,P.j,'center')}
+ if(braking&&pl)T('BRAKE',W/2,H-14,P.j,'center');
+ // panels and buttons
+ const panel=(x,y,w,h)=>{ctx.fillStyle=P.a;ctx.fillRect(x,y,w,h);ctx.fillStyle=P.j;ctx.fillRect(x+2,y+2,w-4,h-4);ctx.fillStyle=P.a;ctx.fillRect(x+4,y+4,w-8,h-8)};
+ const big=(s,y,c)=>{ctx.font='bold 13px "Courier New",monospace';T(s,W/2,y,c,'center');ctx.font='bold 8px "Courier New",monospace'};
+ const btn=(x,y,w,h,label,fn,sel)=>{btns.push({x,y,w,h,fn});
+  ctx.fillStyle=P.a;ctx.fillRect(x,y,w,h);ctx.fillStyle=sel?P.j:P.e;
+  ctx.fillRect(x,y,w,1);ctx.fillRect(x,y+h-1,w,1);ctx.fillRect(x,y,1,h);ctx.fillRect(x+w-1,y,1,h);
+  T(label,x+w/2,y+(h-8)/2+1,sel?P.j:P.h,'center')};
+ ctx.font='bold 8px "Courier New",monospace';
+ const blinkOn=Math.floor(blink*2)%2;
+ if(state==='title'){
+  panel(14,52,W-28,86);big('RAD',62,P.i);big('RIDER',77,P.j);
+  T('TAP SIDES TO STEER',W/2,99,P.g,'center');T('BOTH SIDES = BRAKE',W/2,109,P.g,'center');
+  if(blinkOn)T('- TAP TO START -',W/2,122,P.j,'center');
+  btn(48,148,64,16,'MENU',openMenu)
+ }else if(state==='over'){
+  panel(14,64,W-28,76);big('GAME OVER',74,P.j);
+  T('SCORE '+sc,W/2,98,P.i,'center');
+  T(sc>0&&sc===his[diff]?'NEW BEST!':'BEST  '+his[diff],W/2,110,P.g,'center');
+  if(overT>.7&&blinkOn)T('- TAP TO CONTINUE -',W/2,126,P.j,'center')
+ }else if(state==='paused'){
+  panel(22,66,W-44,100);big('PAUSED',76,P.j);
+  btn(40,98,80,16,'RESUME',resume,1);btn(40,118,80,16,'RESTART',startGame);btn(40,138,80,16,'MENU',openMenu)
+ }else if(state==='menu'){
+  panel(14,50,W-28,126);big('MENU',60,P.j);
+  btn(26,86,W-52,18,'DIFFICULTY: '+DIFF[diff].n,cycleDiff);
+  btn(26,110,W-52,18,confirmReset?'TAP TO CONFIRM':'RESET BEST SCORES',resetBest,confirmReset);
+  btn(26,144,W-52,18,'BACK',closeMenu,1)
  }
 }
 
