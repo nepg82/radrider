@@ -1,5 +1,5 @@
 // Bump CACHE when you deploy changes you want users to pick up immediately.
-const CACHE = 'rad-rider-v6';
+const CACHE = 'rad-rider-v7';
 const ASSETS = ['./', 'index.html', 'manifest.json',
   'app-icons/app-icon-192.png', 'app-icons/app-icon-512.png'];
 
@@ -19,6 +19,8 @@ self.addEventListener('activate', e => {
 self.addEventListener('fetch', e => {
   const req = e.request;
   if (req.method !== 'GET' || new URL(req.url).origin !== location.origin) return;
+  // connectivity check from the game's refresh button: always go to the network, never the cache
+  if (new URL(req.url).searchParams.has('ping')) return;
   e.respondWith(
     caches.open(CACHE).then(async cache => {
       const hit = await cache.match(req, { ignoreSearch: true });

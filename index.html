@@ -79,6 +79,35 @@ function bikeS(lit){return mk(14,20,(r,g)=>{
  r(0,6,3,2,P.a);r(11,6,3,2,P.a);r(0,8,2,1,P.d);r(12,8,2,1,P.d);
  r(4,0,6,5,P.c);r(5,0,4,1,P.i);r(5,1,1,2,P.e);g.clearRect(4,0,1,1);g.clearRect(9,0,1,1);})}
 const PL=bikeS(0),PLB=bikeS(1);
+// 4-into-4 chopper, seen from behind: ape hangers, sissy bar, fat tire, 2+2 stacked pipes per side
+function chopS(lit){return mk(18,22,r=>{
+ r(0,0,2,2,P.d);r(16,0,2,2,P.d);
+ r(1,2,2,2,P.a);r(15,2,2,2,P.a);r(2,4,2,2,P.a);r(14,4,2,2,P.a);
+ r(2,1,3,1,P.i);r(13,1,3,1,P.i);r(4,2,1,3,P.i);r(13,2,1,3,P.i);
+ r(8,0,2,1,P.c);r(7,1,4,1,P.c);r(6,2,6,3,P.c);r(7,1,2,1,P.i);r(6,2,1,1,P.e);
+ r(4,5,10,6,P.a);r(5,5,8,1,P.e);
+ r(7,6,4,1,P.i);r(7,7,1,5,P.i);r(10,7,1,5,P.i);
+ r(5,11,8,1,P.b);r(5,12,8,2,P.c);r(5,12,8,1,P.e);
+ r(2,12,3,2,P.i);r(3,13,1,1,P.d);r(2,14,3,2,P.h);r(3,15,1,1,P.d);
+ r(13,12,3,2,P.i);r(14,13,1,1,P.d);r(13,14,3,2,P.h);r(14,15,1,1,P.d);
+ r(5,14,8,8,P.d);r(8,15,2,7,P.a);
+ r(8,13,2,1,lit?P.j:P.f);if(lit){r(7,13,1,1,P.i);r(10,13,1,1,P.i)}})}
+// roadster: low, narrow, soft top, round taillights with reverse lamps, twin tips, mirrors, no spoiler
+function roadS(lit){const t=lit?P.i:P.a,d=lit?P.j:P.h;return mk(20,14,r=>{
+ r(6,0,8,1,P.a);r(5,1,10,1,P.a);r(4,2,12,3,P.a);r(6,2,8,2,P.f);r(7,2,3,1,P.h);
+ r(0,4,2,2,P.c);r(18,4,2,2,P.c);r(0,4,1,1,P.f);r(19,4,1,1,P.f);r(2,5,1,1,P.c);r(17,5,1,1,P.c);
+ r(3,5,14,1,P.e);r(2,6,16,5,P.c);
+ r(4,6,3,1,t);r(3,7,5,2,t);r(4,9,3,1,t);r(5,7,1,2,d);
+ r(13,6,3,1,t);r(12,7,5,2,t);r(13,9,3,1,t);r(14,7,1,2,d);
+ r(8,8,4,2,P.i);
+ r(5,10,10,2,P.b);r(5,12,10,1,P.d);
+ r(2,10,3,4,P.d);r(15,10,3,4,P.d);
+ r(5,11,2,1,P.j);r(13,11,2,1,P.j)})}
+// lean: tilts in corners. sh: shadow half-width. nl/nb: night taillights [dx,dy,w] (normal / braking)
+const VEH=[
+ {n:'SPORT',s:[PL,PLB],lean:1,sh:7,nl:[[-2,-11,5]],nb:[[-3,-11,7]]},
+ {n:'CHOPPER',s:[chopS(0),chopS(1)],lean:1,sh:9,nl:[[-2,-12,4]],nb:[[-3,-12,6]]},
+ {n:'ROADSTER',s:[roadS(0),roadS(1)],lean:0,sh:12,nl:[[-9,-8,5],[4,-8,5]],nb:[[-10,-8,7],[3,-8,7]]}];
 const HEL=mk(11,8,r=>{r(2,0,6,1,P.h);r(1,1,8,1,P.h);r(2,1,3,1,P.j);r(0,2,10,3,P.h);r(0,5,11,2,P.h);r(0,6,7,1,P.g);r(1,7,7,1,P.g);r(7,7,3,1,P.g);r(5,2,5,3,P.b);r(6,3,2,1,P.i);r(9,5,1,1,P.d)});
 const TR=[carS(P.e,P.c,P.g,P.b,P.a,0),carS(P.c,P.b,P.f,P.j,P.a,0),truckS(P.f,P.c,P.i)];
 const TREES=[treeS(0),treeS(1),treeS(2)];
@@ -102,11 +131,12 @@ const ROUTES=[
  {name:'THE GAUNTLET',len:13000,seed:83,sharp:1.6,gap:.65,spd:25}];
 let state='title',menuFrom='title',pos=0,px=0,speed=0,cars=[],lives=3,inv=0,t=0,spawnT=1,bg=0,overT=0,blink=0,braking=false,bothT=0,sc=0,
  diff=1,rd=1,mode='inf',runMode='inf',nRoutes=5,routes=[],ri=0,rt=0,crashes=0,clT=0,tourTime=0,restored=false,newBest=false,bestT=0,
- confirmReset=false,quitConfirm=false,his=[0,0,0,0],btns=[],holdBtn=null,toast='',toastT=0,holdDir=0,holdT=0,lean=0,dk=0,tm=2,rtm=2;
-const BUILD='v6';
+ confirmReset=false,quitConfirm=false,his=[0,0,0,0],btns=[],holdBtn=null,toast='',toastT=0,holdDir=0,holdT=0,lean=0,dk=0,tm=2,rtm=2,veh=0;
+const BUILD='v7';
 try{const d0=localStorage.getItem('rr-diff');if(d0!==null)diff=Math.min(3,Math.max(0,+d0||0));
  if(localStorage.getItem('rr-mode')==='tour')mode='tour';
  const t0=localStorage.getItem('rr-tm');if(t0!==null)tm=Math.min(2,Math.max(0,+t0||0));
+ const v0=localStorage.getItem('rr-veh');if(v0!==null)veh=Math.min(2,Math.max(0,+v0||0));
  const n0=+localStorage.getItem('rr-n');if(n0)nRoutes=Math.min(7,Math.max(3,n0));
  for(let i=0;i<4;i++)his[i]=+localStorage.getItem('rr-hi'+i)||(i===1?+localStorage.getItem('rr-hi'):0)||0}catch(e){}
 rd=diff;
@@ -137,6 +167,7 @@ function dkTarget(){
  if(m===0)return 0;if(m===1)return 1;if(idle)return 0;
  if(runMode==='tour'&&routes[ri])return phaseDk(155*(ri+Math.min(1,pos/routes[ri].len))/routes.length);
  return phaseDk(t)}
+function cycleVeh(d){veh=(veh+d+VEH.length)%VEH.length;save('rr-veh',veh)}
 function cycleTm(){tm=(tm+1)%3;save('rr-tm',tm)}
 function drawFinish(p,y,yi){
  const rw=RH*p,x0=CX[yi]-rw*1.12,wd=rw*2.24,n=14,sw=wd/n,ph=Math.max(2,Math.round(28*p)),bh=Math.max(2,Math.round(8*p)),py=Math.round(y),sh=Math.max(1,Math.round(3*p));
@@ -167,6 +198,12 @@ function cont(){if(state==='title')startGame();
  else if(state==='tourdone'&&overT>.7)toTitle()}
 function showToast(m){toast=m;toastT=2.5}
 async function hardRefresh(){
+ // safety catch: clearing caches while offline would leave nothing to reload
+ if(!navigator.onLine){showToast('OFFLINE - NO UPDATE');return}
+ showToast('CHECKING...');
+ try{const ac=new AbortController(),to=setTimeout(()=>ac.abort(),4000);
+  const r=await fetch(location.pathname+'?ping='+Date.now(),{cache:'no-store',signal:ac.signal});clearTimeout(to);
+  if(!r.ok)throw 0}catch(e){showToast('OFFLINE - NO UPDATE');return}
  showToast('UPDATING...');
  try{
   if('serviceWorker' in navigator){const rs=await navigator.serviceWorker.getRegistrations();await Promise.all(rs.map(r=>r.unregister()))}
@@ -313,8 +350,8 @@ function render(){
   const zr=o.z-pos;if(zr<-8)continue;
   const p=Z0/(zr+Z0),y=HZ+p*(H-HZ),yi=Math.min(H-1,Math.max(HZ+1,Math.round(y)));
   if(o.k==='p'){
-   if(state!=='over'&&!(inv>0&&Math.floor(inv*10)%2)){const sx=Math.round(W/2+lean*9);ctx.fillStyle=P.d;ctx.fillRect(sx-7,PY-2,14,2);ctx.fillRect(sx-5,PY-3,10,1);
-   ctx.save();ctx.translate(sx,PY);ctx.rotate(lean);spr(braking?PLB:PL,0,0,RH*PP*.62*14/24);ctx.restore()}
+   if(state!=='over'&&!(inv>0&&Math.floor(inv*10)%2)){const V=VEH[veh],sx=Math.round(W/2+lean*9),h=V.sh;ctx.fillStyle=P.d;ctx.fillRect(sx-h,PY-2,h*2,2);ctx.fillRect(sx-h+2,PY-3,h*2-4,1);
+   ctx.save();ctx.translate(sx,PY);if(V.lean)ctx.rotate(lean);const im=V.s[braking?1:0];spr(im,0,0,RH*PP*.62*im.width/24);ctx.restore()}
   }else if(o.k==='f')fin={p,y,yi};
   else if(o.k==='c'){const w=RH*p*.62,cx=CX[yi]+o.off*RH*p,yb=Math.round(y),im=TR[o.ty];
    const fz=Math.max(0,Math.min(1,(zr-110)/200));ctx.globalAlpha=1-dk*fz*.95;spr(im,cx,yb,w);ctx.globalAlpha=1;
@@ -340,8 +377,8 @@ function render(){
   if(l.sg&&bl){const q=Math.max(2,Math.round(l.w*.16)),bx=Math.round(l.cx+l.sg*l.w*.46-q/2),by=Math.round(l.yb-l.h*.5);
    ctx.fillStyle=P.a;ctx.fillRect(bx-1,by-1,q+2,q+2);ctx.fillStyle=P.j;ctx.fillRect(bx,by,q,q)}}
  if(dk>.05&&state!=='over'&&!(inv>0&&Math.floor(inv*10)%2)){
-  ctx.globalAlpha=Math.min(1,dk*1.2);ctx.fillStyle=braking?P.j:P.i;const bw=braking?7:5;
-  ctx.fillRect(Math.round(W/2+lean*9-bw/2),PY-11,bw,2);ctx.globalAlpha=1}
+  ctx.globalAlpha=Math.min(1,dk*1.2);ctx.fillStyle=braking?P.j:P.i;const sx=Math.round(W/2+lean*9);
+  for(const l of VEH[veh][braking?'nb':'nl'])ctx.fillRect(sx+l[0],PY+l[1],l[2],2);ctx.globalAlpha=1}
  // HUD
  btns=[];
  const D=DIFF[diff],tour=runMode==='tour',R=tour?routes[ri]:null;
@@ -377,7 +414,11 @@ function render(){
   T((mode==='tour'?'TOUR '+nRoutes+' ROUTES':'INFINITE')+' - '+D.n,W/2,99,P.i,'center');
   T('TAP SIDES TO STEER',W/2,109,P.g,'center');T('BOTH SIDES = BRAKE',W/2,119,P.g,'center');
   if(blinkOn)T('- TAP TO START -',W/2,132,P.j,'center');
-  btn(48,154,64,16,'MENU',openMenu,0,hardRefresh)
+  btn(48,154,64,16,'MENU',openMenu,0,hardRefresh);
+  {const V=VEH[veh],im=V.s[0];ctx.fillStyle=P.a;ctx.fillRect(50,176,60,48);ctx.fillStyle=P.h;ctx.fillRect(52,178,56,44);
+   ctx.save();ctx.translate(W/2,211);if(V.lean)ctx.rotate(Math.sin(blink*1.6)*.25);spr(im,0,0,RH*PP*.62*im.width/24);ctx.restore();
+   T(V.n,W/2,214,P.a,'center');
+   btn(22,187,24,18,'<',()=>cycleVeh(-1));btn(114,187,24,18,'>',()=>cycleVeh(1))}
  }else if(state==='over'){
   panel(14,64,W-28,76);
   if(tour){big('TOUR OVER',74,P.j);T('ROUTE '+(ri+1)+' OF '+routes.length,W/2,98,P.i,'center');T('TIME '+fmt(tourTime+rt),W/2,110,P.g,'center')}
