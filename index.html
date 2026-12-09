@@ -138,20 +138,22 @@ const ROUTES=[
  {name:'MOUNTAIN PASS',len:11000,seed:59,sharp:1.4,gap:.8,spd:15},
  {name:'CANYON RUN',len:12000,seed:67,sharp:1.5,gap:.72,spd:20},
  {name:'THE GAUNTLET',len:13000,seed:83,sharp:1.6,gap:.65,spd:25}];
-let state='title',menuFrom='title',pos=0,px=0,speed=0,cars=[],lives=3,inv=0,t=0,spawnT=1,bg=0,overT=0,blink=0,braking=false,bothT=0,sc=0,
+let state='title',menuFrom='title',pos=0,px=0,speed=0,cars=[],lives=3,inv=0,t=0,spawnT=1,bg=0,overT=0,blink=0,braking=false,gassing=false,bothT=0,sc=0,
  diff=1,rd=1,mode='inf',runMode='inf',nRoutes=5,routes=[],ri=0,rt=0,crashes=0,clT=0,tourTime=0,restored=false,newBest=false,bestT=0,
- confirmReset=false,quitConfirm=false,his=[0,0,0,0],btns=[],holdBtn=null,toast='',toastT=0,holdDir=0,holdT=0,lean=0,dk=0,tm=2,rtm=2,veh=0;
+ confirmReset=false,quitConfirm=false,his=[0,0,0,0],btns=[],holdBtn=null,toast='',toastT=0,holdDir=0,holdT=0,lean=0,dk=0,tm=2,rtm=2,veh=0,ctrl=0,
+ padState={l:false,r:false,b:false,a:false};
 try{const d0=localStorage.getItem('rr-diff');if(d0!==null)diff=Math.min(3,Math.max(0,+d0||0));
  if(localStorage.getItem('rr-mode')==='tour')mode='tour';
  const t0=localStorage.getItem('rr-tm');if(t0!==null)tm=Math.min(2,Math.max(0,+t0||0));
  const v0=localStorage.getItem('rr-veh');if(v0!==null)veh=Math.min(2,Math.max(0,+v0||0));
+ const c0=localStorage.getItem('rr-ctrl');if(c0!==null)ctrl=c0==='1'?1:0;
  const n0=+localStorage.getItem('rr-n');if(n0)nRoutes=Math.min(7,Math.max(3,n0));
  for(let i=0;i<4;i++)his[i]=+localStorage.getItem('rr-hi'+i)||(i===1?+localStorage.getItem('rr-hi'):0)||0}catch(e){}
 rd=diff;
 function save(k,v){try{localStorage.setItem(k,v)}catch(e){}}
 function fmt(x){const m=Math.floor(x/60),r=x-m*60;return m+':'+(r<10?'0':'')+r.toFixed(1)}
 const CX=new Float32Array(H),PP=(PY-HZ)/(H-HZ),PZ=Z0/PP-Z0;
-function reset(){pos=0;px=0;speed=0;cars=[];inv=0;t=0;spawnT=1;bg=0;sc=0;lean=0;holdT=0;holdDir=0}
+function reset(){pos=0;px=0;speed=0;cars=[];inv=0;t=0;spawnT=1;bg=0;sc=0;lean=0;holdT=0;holdDir=0;padState={l:false,r:false,b:false,a:false}}
 function buildTour(n){const r=[];for(let i=0;i<n;i++){const d=ROUTES[Math.round(i*6/(n-1))];r.push(Object.assign({},d,{sec:makeSections(d.seed,d.sharp,d.len)}))}return r}
 function startRoute(){const R=routes[ri];setTrack(R.sec);reset();rt=0;crashes=0;clT=0;state='play'}
 function nextRoute(){ri++;startRoute()}
@@ -177,6 +179,7 @@ function dkTarget(){
  return phaseDk(t)}
 function cycleVeh(d){veh=(veh+d+VEH.length)%VEH.length;save('rr-veh',veh)}
 function cycleTm(){tm=(tm+1)%3;save('rr-tm',tm)}
+function cycleCtrl(){ctrl=ctrl?0:1;save('rr-ctrl',ctrl);for(const k in ptr)delete ptr[k]}
 function drawFinish(p,y,yi){
  const rw=RH*p,x0=CX[yi]-rw*1.12,wd=rw*2.24,n=14,sw=wd/n,ph=Math.max(2,Math.round(28*p)),bh=Math.max(2,Math.round(8*p)),py=Math.round(y),sh=Math.max(1,Math.round(3*p));
  ctx.fillStyle=P.a;ctx.fillRect(Math.round(x0)-sh,py-ph,sh,ph);ctx.fillRect(Math.round(x0+wd),py-ph,sh,ph);
@@ -186,10 +189,31 @@ function drawFinish(p,y,yi){
 
 // ---- input / UI actions ----
 const keys={},ptr={};
-function steer(){let s=(keys.right?1:0)-(keys.left?1:0);
- const r=cv.getBoundingClientRect(),mid=r.left+r.width/2;
- for(const id in ptr)s+=ptr[id].x<mid?-1:1;return Math.max(-1,Math.min(1,s))}
-function brk(){const r=cv.getBoundingClientRect(),mid=r.left+r.width/2,v=Object.values(ptr);return v.some(q=>q.x<mid)&&v.some(q=>q.x>=mid)}
+function readInput(){
+ const st={l:!!keys.left,r:!!keys.right,b:!!keys.brake,a:!!keys.gas};
+ const r=cv.getBoundingClientRect();
+ if(!ctrl){
+  const mid=r.left+r.width/2,v=Object.values(ptr);
+  for(const q of v){if(q.x<mid)st.l=true;else st.r=true}
+  st.both=v.some(q=>q.x<mid)&&v.some(q=>q.x>=mid);
+ }else{
+  for(const id in ptr){
+   const cx=(ptr[id].x-r.left)/r.width*W,cy=(ptr[id].y-r.top)/r.height*H;
+   if(cy>=174){
+    // Left D-pad zone (x: 0..68, split at 34)
+    if(cx<68){if(cx<34)st.l=true;else st.r=true}
+    // Right A/B zone (x: 92..160; B is lower-left, A is upper-right, split by diagonal)
+    else if(cx>92){
+     const dx=cx-126,dy=cy-210;
+     if(dx-dy*0.45<0)st.b=true;else st.a=true;
+    }
+   }
+  }
+  st.both=false;
+ }
+ padState=st;
+ return st;
+}
 function pause(){if(state==='play'){state='paused';quitConfirm=false;for(const k in ptr)delete ptr[k]}}
 function resume(){if(state==='paused')state='play'}
 function openMenu(){menuFrom=state;state='menu';confirmReset=false}
@@ -226,8 +250,8 @@ function press(cx,cy,id){
  cont();return true}
 addEventListener('pointerdown',e=>{const r=cv.getBoundingClientRect(),
  cx=(e.clientX-r.left)/r.width*W,cy=(e.clientY-r.top)/r.height*H;
- if(!press(cx,cy,e.pointerId))ptr[e.pointerId]={x:e.clientX}});
-addEventListener('pointermove',e=>{if(ptr[e.pointerId])ptr[e.pointerId].x=e.clientX});
+ if(!press(cx,cy,e.pointerId))ptr[e.pointerId]={x:e.clientX,y:e.clientY}});
+addEventListener('pointermove',e=>{if(ptr[e.pointerId]){ptr[e.pointerId].x=e.clientX;ptr[e.pointerId].y=e.clientY}});
 ['pointerup','pointercancel'].forEach(n=>addEventListener(n,e=>{delete ptr[e.pointerId];
  if(holdBtn&&holdBtn.id===e.pointerId){if(n==='pointerup'&&!holdBtn.fired&&holdBtn.t<.8)holdBtn.fn();holdBtn=null}}));
 addEventListener('contextmenu',e=>e.preventDefault());
@@ -238,13 +262,15 @@ addEventListener('keydown',e=>{
  if(e.key==='ArrowLeft'||e.key==='a')keys.left=1;
  if(e.key==='ArrowRight'||e.key==='d')keys.right=1;
  if(e.key==='ArrowDown'||e.key==='s')keys.brake=1;
+ if(e.key==='ArrowUp'||e.key==='w')keys.gas=1;
  if(e.repeat)return;
  if(e.key==='p'||e.key==='Escape'){if(state==='play')pause();else if(state==='paused')resume();else if(state==='menu')closeMenu()}
  if(e.key===' '||e.key==='Enter'){if(state==='paused')resume();else cont()}});
 addEventListener('keyup',e=>{
  if(e.key==='ArrowLeft'||e.key==='a')keys.left=0;
  if(e.key==='ArrowRight'||e.key==='d')keys.right=0;
- if(e.key==='ArrowDown'||e.key==='s')keys.brake=0});
+ if(e.key==='ArrowDown'||e.key==='s')keys.brake=0;
+ if(e.key==='ArrowUp'||e.key==='w')keys.gas=0});
 
 function update(dt){
  blink+=dt;
@@ -257,40 +283,61 @@ function update(dt){
  if(state!=='play'){lean*=.9;pos+=50*dt;speed=50;bg+=dt*2;braking=false;return}
  const D=DIFF[rd],R=runMode==='tour'?routes[ri]:null;
  t+=dt;rt+=dt;inv=Math.max(0,inv-dt);
+ const inp=readInput();
  const off=Math.abs(px)>1.05,cap=off?55:R?D.sp+R.spd:D.sp+Math.min(60,t*D.ramp);
- bothT=brk()?bothT+dt:0;braking=!!keys.brake||bothT>.1;
- if(braking)speed=Math.max(22,speed-140*dt);
- else speed=speed<cap?Math.min(cap,speed+45*dt):Math.max(cap,speed-150*dt);
+ if(!ctrl){
+  bothT=inp.both?bothT+dt:0;
+  braking=inp.b||bothT>.1;
+  gassing=!braking;
+  if(braking)speed=Math.max(22,speed-140*dt);
+  else speed=speed<cap?Math.min(cap,speed+45*dt):Math.max(cap,speed-150*dt);
+ }else{
+  bothT=0;
+  braking=inp.b;
+  gassing=!braking&&inp.a;
+  if(braking)speed=Math.max(0,speed-140*dt);
+  else if(gassing)speed=speed<cap?Math.min(cap,speed+45*dt):Math.max(cap,speed-150*dt);
+  else speed=Math.max(0,speed-20*dt);
+ }
  const c=curveAt(pos+8);
- const sd=steer();
+ const sd=(inp.r?1:0)-(inp.l?1:0);
  if(sd===0){holdT=0;holdDir=0}else if(Math.sign(sd)!==holdDir){holdDir=Math.sign(sd);holdT=0}else holdT+=dt;
- const rate=1.8*(.6+.5*Math.min(1,holdT/.3))*(1+Math.max(0,speed-100)/100);
+ const steerScale=ctrl?Math.min(1,speed/25):1;
+ const rate=1.8*(.6+.5*Math.min(1,holdT/.3))*(1+Math.max(0,speed-100)/100)*steerScale;
  px+=sd*rate*dt-c*speed*dt*.004;
- lean+=(sd*(.12+.16*Math.min(1,speed/180))-lean)*Math.min(1,dt*12);
+ lean+=(sd*(.12+.16*Math.min(1,speed/180))*steerScale-lean)*Math.min(1,dt*12);
  px=Math.max(-1.6,Math.min(1.6,px));
  pos+=speed*dt;bg+=c*speed*dt*.08;sc=Math.floor(pos/5);
  if(R&&pos>=R.len){state='cleared';clT=0;return}
- for(const k of cars)k.z+=k.v*dt;
- {const pz=pos+PZ,lm=R?(.5+.5*ri/Math.max(1,routes.length-1)):1,lc=D.lc*lm;
-  const busy=(k,tl)=>cars.some(j=>j!==k&&Math.abs((j.to||j.lane)-tl)<.6&&Math.abs(j.z-k.z)<50)||(Math.abs(px-tl)<.6&&Math.abs(k.z-pz)<60);
+
+{const pz=pos+PZ,lm=R?(.5+.5*ri/Math.max(1,routes.length-1)):1,lc=D.lc*lm;
+  const busy=(k,tl)=>cars.some(j=>j!==k&&(Math.abs(j.lane-tl)<.55||(j.st===2&&Math.abs(j.to-tl)<.55))&&j.z-k.z>-40&&j.z-k.z<65)||(Math.abs(px-tl)<.65&&Math.abs(k.z-pz)<65);
+  const ahead=k=>{let best=null;for(const j of cars){if(j!==k&&Math.abs(j.lane-k.lane)<.45&&j.z>k.z&&(!best||j.z<best.z))best=j}return best};
   for(const k of cars){
+   const lead=ahead(k),gap=lead?lead.z-k.z:999;
+   let vEff=k.v;
+   if(lead&&gap<38)vEff=Math.min(vEff,lead.v*(gap<28?.85:1));
+   k.z+=vEff*dt;
+   if(lead&&lead.z-k.z<25)k.z=lead.z-25;
    if(k.st===0){
     k.cd-=dt;
-    if(lc>0&&k.ty!==2&&k.cd<=0){
-     const dz=k.z-pz;
-     if(dz>170||dz<-20){
-      const pass=cars.some(j=>j!==k&&Math.abs(j.lane-k.lane)<.3&&j.z>k.z&&j.z-k.z<100&&k.v>j.v+3);
-      if((pass&&Math.random()<dt*2*lc)||(D.wv&&Math.random()<dt*.15*lc)){
-       const tl=k.lane<0?.5:-.5;
-       if(!busy(k,tl)){k.st=1;k.tm=D.sig;k.to=tl;k.dir=tl>k.lane?1:-1}}}}
+    const needPass=lead&&gap<115&&k.v>lead.v+1;
+    const wantWeave=lc>0&&k.ty!==2&&k.cd<=0&&D.wv&&Math.random()<dt*.15*lc&&(k.z-pz>170||k.z-pz<-20);
+    if(needPass||wantWeave){
+     const tl=k.lane<0?.5:-.5;
+     if(!busy(k,tl)){k.st=1;k.tm=needPass?Math.min(.45,D.sig):D.sig;k.to=tl;k.dir=tl>k.lane?1:-1}
+    }
    }else if(k.st===1){
     k.tm-=dt;
-    if(k.tm<=0){const dz=k.z-pz;
-     if((dz>90||dz<-20)&&!busy(k,k.to))k.st=2;else{k.st=0;k.cd=1.5;k.to=0;k.dir=0}}
+    if(k.tm<=0){
+     if(!busy(k,k.to))k.st=2;
+     else{k.st=0;k.cd=.4;k.to=0;k.dir=0}
+    }
    }else{
-    k.lane+=k.dir*dt*1.25;
-    if((k.dir>0&&k.lane>=k.to)||(k.dir<0&&k.lane<=k.to)){k.lane=k.to;k.st=0;k.cd=2+Math.random()*2;k.to=0;k.dir=0}
+    k.lane+=k.dir*dt*1.4;
+    if((k.dir>0&&k.lane>=k.to)||(k.dir<0&&k.lane<=k.to)){k.lane=k.to;k.st=0;k.cd=1.5+Math.random()*1.5;k.to=0;k.dir=0}
    }}}
+
  cars=cars.filter(k=>k.z>pos-30);
  if(inv<=0)for(const k of cars){
   if(Math.abs(k.z-pos-PZ)<3&&Math.abs(k.lane-px)<.4){
@@ -311,6 +358,26 @@ function T(s,x,y,col,al){const m=/(\d+(?:\.\d+)?)px/.exec(ctx.font),sz=m?+m[1]:8
  uctx.fillStyle=col;uctx.textAlign=al||'left';uctx.textBaseline='top';uctx.fillText(s,x*UK,y*UK)}
 const SKY=[P.g,'#95b60f',P.h,'#a8c82a',P.i];
 const STARS=[];for(let i=0;i<30;i++)STARS.push([(i*53+17)%W,27+(i*29)%26,i]);
+
+function drawNesPad(){
+ const padBox=(x,y,w,h,active,lbl,sub)=>{
+  uctx.fillStyle=active?'rgba(212,232,138,0.42)':'rgba(15,56,15,0.34)';
+  uctx.fillRect(x*UK,y*UK,w*UK,h*UK);
+  uctx.strokeStyle=active?P.j:P.i;
+  uctx.lineWidth=Math.max(1,UK);
+  uctx.strokeRect((x+.5)*UK,(y+.5)*UK,(w-1)*UK,(h-1)*UK);
+  ctx.font='bold 10px "Courier New",monospace';
+  T(lbl,x+w/2,y+(sub?7:(h-10)/2),active?P.a:P.j,'center');
+  if(sub){ctx.font='bold 6px "Courier New",monospace';T(sub,x+w/2,y+20,active?P.a:P.h,'center')}
+ };
+ // Left/Right rocker (y: 194..232, bottom quarter, outer left)
+ padBox(4,194,28,38,padState.l,'<');
+ padBox(34,194,28,38,padState.r,'>');
+ // Classic staggered NES B (brake) and A (gas) buttons (outer right)
+ padBox(98,202,26,30,padState.b,'B','BRK');
+ padBox(128,190,26,30,padState.a,'A','GAS');
+ ctx.font='bold 8px "Courier New",monospace';
+}
 
 function render(){
  {const r=cv.getBoundingClientRect(),dpr=typeof devicePixelRatio!=='undefined'?devicePixelRatio:1,w=Math.max(160,Math.round(r.width*dpr));
@@ -402,7 +469,8 @@ function render(){
  const lit=Math.round(Math.min(1,speed/180)*14);
  for(let i=0;i<14;i++){ctx.fillStyle=i<lit?(i>10?P.j:i>6?P.i:P.g):P.b;ctx.fillRect(4+i*6,15,5,5)}
  if(R){ctx.fillStyle=P.b;ctx.fillRect(4,21,84,2);ctx.fillStyle=P.j;ctx.fillRect(4,21,Math.round(84*Math.min(1,pos/R.len)),2)}
- T(String(Math.round(speed*1.4)).padStart(3,' ')+'KMH',W-4,14,P.h,'right');
+ T(String(Math.round(speed*0.87)).padStart(3,' ')+'MPH',W-4,14,P.h,'right');
+ if(pl&&ctrl)drawNesPad();
  if(braking&&pl)T('BRAKE',W/2,H-14,P.j,'center');
  // helpers
  const panel=(x,y,w,h)=>{ctx.fillStyle=P.a;ctx.fillRect(x,y,w,h);ctx.fillStyle=P.j;ctx.fillRect(x+2,y+2,w-4,h-4);ctx.fillStyle=P.a;ctx.fillRect(x+4,y+4,w-8,h-8)};
@@ -420,7 +488,8 @@ function render(){
  if(state==='title'){
   panel(14,52,W-28,94);big('RAD',62,P.i);big('RIDER',77,P.j);
   T((mode==='tour'?'TOUR '+nRoutes+' ROUTES':'INFINITE')+' - '+D.n,W/2,99,P.i,'center');
-  T('TAP SIDES TO STEER',W/2,109,P.g,'center');T('BOTH SIDES = BRAKE',W/2,119,P.g,'center');
+  T(ctrl?'D-PAD STEER':'TAP SIDES TO STEER',W/2,109,P.g,'center');
+  T(ctrl?'B BRAKE / A GAS':'BOTH SIDES = BRAKE',W/2,119,P.g,'center');
   if(blinkOn)T('- TAP TO START -',W/2,132,P.j,'center');
   btn(48,154,64,16,'MENU',openMenu);
   {const V=VEH[veh],im=V.s[0];ctx.fillStyle=P.a;ctx.fillRect(50,176,60,48);ctx.fillStyle=P.h;ctx.fillRect(52,178,56,44);
@@ -450,14 +519,15 @@ function render(){
   btn(30,96,100,16,'RESUME',resume,1);btn(30,116,100,16,'RESTART',startGame);btn(30,136,100,16,'MENU',openMenu);
   btn(30,156,100,16,quitConfirm?'TAP AGAIN TO QUIT':'QUIT',quit,quitConfirm)
  }else if(state==='menu'){
-  panel(14,44,W-28,160);big('MENU',52,P.j);
-  if(menuFrom==='paused')T('APPLIES NEXT RUN',W/2,64,P.g,'center');
-  btn(26,78,W-52,18,'MODE: '+(mode==='tour'?'TOUR':'INFINITE'),cycleMode);
-  btn(26,98,24,18,'-',()=>chRoutes(-1));btn(52,98,56,18,'ROUTES '+nRoutes,()=>{},0);btn(110,98,24,18,'+',()=>chRoutes(1));
-  btn(26,118,W-52,18,'DIFFICULTY: '+D.n,cycleDiff);
-  btn(26,138,W-52,18,'TIME: '+['DAY','NIGHT','CYCLE'][tm],cycleTm);
-  btn(26,158,W-52,18,confirmReset?'TAP TO CONFIRM':'RESET BEST SCORES',resetBest,confirmReset);
-  btn(26,182,W-52,18,'BACK',closeMenu,1)
+  panel(14,42,W-28,162);big('MENU',49,P.j);
+  if(menuFrom==='paused')T('APPLIES NEXT RUN',W/2,61,P.g,'center');
+  btn(26,72,W-52,16,'MODE: '+(mode==='tour'?'TOUR':'INFINITE'),cycleMode);
+  btn(26,90,24,16,'-',()=>chRoutes(-1));btn(52,90,56,16,'ROUTES '+nRoutes,()=>{},0);btn(110,90,24,16,'+',()=>chRoutes(1));
+  btn(26,108,W-52,16,'DIFFICULTY: '+D.n,cycleDiff);
+  btn(26,126,W-52,16,'TIME: '+['DAY','NIGHT','CYCLE'][tm],cycleTm);
+  btn(26,144,W-52,16,'CONTROLS: '+(ctrl?'PAD':'AUTO'),cycleCtrl);
+  btn(26,162,W-52,16,confirmReset?'TAP TO CONFIRM':'RESET BEST SCORES',resetBest,confirmReset);
+  btn(26,182,W-52,16,'BACK',closeMenu,1)
  }
  if(state==='menu'){
   const build='BUILD 261209-1200';
