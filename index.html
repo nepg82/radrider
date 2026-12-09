@@ -132,7 +132,6 @@ const ROUTES=[
 let state='title',menuFrom='title',pos=0,px=0,speed=0,cars=[],lives=3,inv=0,t=0,spawnT=1,bg=0,overT=0,blink=0,braking=false,bothT=0,sc=0,
  diff=1,rd=1,mode='inf',runMode='inf',nRoutes=5,routes=[],ri=0,rt=0,crashes=0,clT=0,tourTime=0,restored=false,newBest=false,bestT=0,
  confirmReset=false,quitConfirm=false,his=[0,0,0,0],btns=[],holdBtn=null,toast='',toastT=0,holdDir=0,holdT=0,lean=0,dk=0,tm=2,rtm=2,veh=0;
-const BUILD='v7';
 try{const d0=localStorage.getItem('rr-diff');if(d0!==null)diff=Math.min(3,Math.max(0,+d0||0));
  if(localStorage.getItem('rr-mode')==='tour')mode='tour';
  const t0=localStorage.getItem('rr-tm');if(t0!==null)tm=Math.min(2,Math.max(0,+t0||0));
@@ -414,7 +413,7 @@ function render(){
   T((mode==='tour'?'TOUR '+nRoutes+' ROUTES':'INFINITE')+' - '+D.n,W/2,99,P.i,'center');
   T('TAP SIDES TO STEER',W/2,109,P.g,'center');T('BOTH SIDES = BRAKE',W/2,119,P.g,'center');
   if(blinkOn)T('- TAP TO START -',W/2,132,P.j,'center');
-  btn(48,154,64,16,'MENU',openMenu,0,hardRefresh);
+  btn(48,154,64,16,'MENU',openMenu);
   {const V=VEH[veh],im=V.s[0];ctx.fillStyle=P.a;ctx.fillRect(50,176,60,48);ctx.fillStyle=P.h;ctx.fillRect(52,178,56,44);
    ctx.save();ctx.translate(W/2,211);if(V.lean)ctx.rotate(Math.sin(blink*1.6)*.25);spr(im,0,0,RH*PP*.62*im.width/24);ctx.restore();
    T(V.n,W/2,214,P.a,'center');
@@ -451,9 +450,21 @@ function render(){
   btn(26,158,W-52,18,confirmReset?'TAP TO CONFIRM':'RESET BEST SCORES',resetBest,confirmReset);
   btn(26,182,W-52,18,'BACK',closeMenu,1)
  }
- if(state==='menu'){ctx.fillStyle=P.a;ctx.fillRect(52,206,56,12);T('BUILD '+BUILD,W/2,208,P.h,'center')}
- if(toastT>0){ctx.fillStyle=P.a;ctx.fillRect(18,H-40,W-36,18);ctx.fillStyle=P.j;ctx.fillRect(18,H-40,W-36,1);ctx.fillRect(18,H-23,W-36,1);
-  ctx.font='bold 8px "Courier New",monospace';T(toast,W/2,H-35,P.j,'center')}
+ if(state==='menu'){
+  const build='BUILD 261209-1200';
+  btns.push({x:52,y:206,w:56,h:12,fn:()=>{},hold:hardRefresh});
+  ctx.font='bold 6px "Courier New",monospace';
+  const w=ctx.measureText(build).width+8;
+  ctx.fillStyle=P.a;
+  ctx.fillRect((W-w)/2,206,w,12);
+  T(build,W/2,208,P.h,'center');}
+  
+  if(toastT>0){
+   ctx.font='bold 6px "Courier New",monospace';
+   const w=Math.max(ctx.measureText(toast).width+8,64);
+   uctx.fillStyle=P.a;
+   uctx.fillRect((W-w)/2*UK,206*UK,w*UK,12*UK);
+   T(toast,W/2,H-32,P.j,'center');}
 }
 
 let last=performance.now(),acc=0;
