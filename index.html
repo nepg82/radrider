@@ -79,19 +79,28 @@ function bikeS(lit){return mk(14,20,(r,g)=>{
  r(0,6,3,2,P.a);r(11,6,3,2,P.a);r(0,8,2,1,P.d);r(12,8,2,1,P.d);
  r(4,0,6,5,P.c);r(5,0,4,1,P.i);r(5,1,1,2,P.e);g.clearRect(4,0,1,1);g.clearRect(9,0,1,1);})}
 const PL=bikeS(0),PLB=bikeS(1);
-// 4-into-4 chopper, seen from behind: ape hangers, sissy bar, fat tire, 2+2 stacked pipes per side
+
+// 4-into-4 chopper, seen from behind: ape hangers, curved sissy bar, fat tire, 2+2 pipes per side
 function chopS(lit){return mk(18,22,r=>{
- r(0,0,2,2,P.d);r(16,0,2,2,P.d);
- r(1,2,2,2,P.a);r(15,2,2,2,P.a);r(2,4,2,2,P.a);r(14,4,2,2,P.a);
- r(2,1,3,1,P.i);r(13,1,3,1,P.i);r(4,2,1,3,P.i);r(13,2,1,3,P.i);
- r(8,0,2,1,P.c);r(7,1,4,1,P.c);r(6,2,6,3,P.c);r(7,1,2,1,P.i);r(6,2,1,1,P.e);
- r(4,5,10,6,P.a);r(5,5,8,1,P.e);
- r(7,6,4,1,P.i);r(7,7,1,5,P.i);r(10,7,1,5,P.i);
- r(5,11,8,1,P.b);r(5,12,8,2,P.c);r(5,12,8,1,P.e);
- r(2,12,3,2,P.i);r(3,13,1,1,P.d);r(2,14,3,2,P.h);r(3,15,1,1,P.d);
- r(13,12,3,2,P.i);r(14,13,1,1,P.d);r(13,14,3,2,P.h);r(14,15,1,1,P.d);
- r(5,14,8,8,P.d);r(8,15,2,7,P.a);
- r(8,13,2,1,lit?P.j:P.f);if(lit){r(7,13,1,1,P.i);r(10,13,1,1,P.i)}})}
+ r(0,0,2,2,P.d);r(8,0,2,1,P.c);r(16,0,2,2,P.d);
+ r(2,1,3,1,P.i);r(7,1,2,1,P.i);r(9,1,2,4,P.c);r(13,1,3,1,P.i);
+ r(1,2,2,2,P.a);r(4,2,1,3,P.i);r(6,2,1,1,P.e);r(7,2,2,3,P.c);r(11,2,1,3,P.c);r(13,2,1,3,P.i);r(15,2,2,2,P.a);
+ r(6,3,1,2,P.c);
+ r(2,4,2,2,P.a);r(14,4,2,2,P.a);
+ r(4,5,1,6,P.a);r(5,5,8,1,P.e);r(13,5,1,6,P.a);
+ r(5,6,3,1,P.a);r(8,6,2,1,P.i);r(10,6,3,1,P.a);
+ r(5,7,2,4,P.a);r(7,7,1,5,P.i);r(8,7,2,4,P.a);r(10,7,1,5,P.i);r(11,7,2,4,P.a);
+ r(5,11,2,1,P.b);r(8,11,2,1,P.b);r(11,11,2,1,P.b);
+ r(2,12,3,1,P.i);r(5,12,8,1,P.e);r(13,12,3,1,P.i);
+ r(2,13,1,2,P.i);r(3,13,1,1,P.d);r(4,13,1,2,P.i);r(5,13,3,1,P.c);r(8,13,2,1,lit?P.j:P.f);r(10,13,3,1,P.c);r(13,13,1,2,P.i);r(14,13,1,1,P.d);r(15,13,1,2,P.i);
+ r(3,14,1,1,P.i);r(5,14,8,1,P.d);r(14,14,1,1,P.i);
+ r(5,15,3,6,P.d);r(8,15,2,7,P.a);r(10,15,3,6,P.d);
+ r(2,16,3,1,P.i);r(13,16,3,1,P.i);
+ r(2,17,1,2,P.i);r(3,17,1,1,P.d);r(4,17,1,2,P.i);r(13,17,1,2,P.i);r(14,17,1,1,P.d);r(15,17,1,2,P.i);
+ r(3,18,1,1,P.i);r(14,18,1,1,P.i);
+ r(6,21,2,1,P.d);r(10,21,2,1,P.d);
+ if(lit){r(7,13,1,1,P.i);r(10,13,1,1,P.i)}})}
+
 // roadster: low, narrow, soft top, round taillights with reverse lamps, twin tips, mirrors, no spoiler
 function roadS(lit){const t=lit?P.i:P.a,d=lit?P.j:P.h;return mk(20,14,r=>{
  r(6,0,8,1,P.a);r(5,1,10,1,P.a);r(4,2,12,3,P.a);r(6,2,8,2,P.f);r(7,2,3,1,P.h);
