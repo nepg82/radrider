@@ -1,5 +1,5 @@
 // Bump CACHE when you deploy changes you want users to pick up immediately.
-const CACHE = 'rad-rider-v7.0.2';
+const CACHE = 'rad-rider-v7.0.3';
 const ASSETS = ['./', 'index.html', 'manifest.json',
   'app-icons/app-icon-192.png', 'app-icons/app-icon-512.png'];
 

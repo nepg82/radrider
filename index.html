@@ -122,7 +122,23 @@ const TR=[carS(P.e,P.c,P.g,P.b,P.a,0),carS(P.c,P.b,P.f,P.j,P.a,0),truckS(P.f,P.c
 const TREES=[treeS(0),treeS(1),treeS(2)];
 function spr(img,cx,yb,w){const h=w*img.height/img.width;ctx.drawImage(img,Math.round(cx-w/2),Math.round(yb-h),Math.max(1,Math.round(w)),Math.max(1,Math.round(h)))}
 function disc(cx,cy,rad,col){ctx.fillStyle=col;for(let dy=-rad;dy<=rad;dy++){const w=Math.round(Math.sqrt(rad*rad-dy*dy));ctx.fillRect(cx-w,cy+dy,w*2,1)}}
-
+// headlight beam
+const dth=(x,y,l)=>l===1?(x+y)&1:!((x|y)&1);
+function beam(off,zr,len,hw,a0,top){
+ const yN=HZ+Z0/(zr+Z0)*(H-HZ),yF=HZ+Z0/(zr+len+Z0)*(H-HZ),span=yN-yF;
+ if(span<1)return;
+ ctx.fillStyle=P.i;
+ for(let y=Math.max(HZ+1,Math.ceil(yF));y<=Math.min(H-1,Math.floor(top));y++){
+  const t=(y-yF)/span,p=(y-HZ)/(H-HZ),ci=Math.round(CX[y]+off*RH*p);
+  const half=hw*RH*p*(1+.5*(1-t)),hc=Math.round(half*.5),hf=Math.round(half);
+  const k=t>.5?0:t>.22?1:2; // core density: 0 solid, 1 checker, 2 sparse
+  ctx.globalAlpha=a0*(t>.66?1:t>.4?.75:.5);
+  if(k===0)ctx.fillRect(ci-hc,y,hc*2+1,1);
+  else for(let x=ci-hc;x<=ci+hc;x++)if(dth(x,y,k))ctx.fillRect(x,y,1,1);
+  if(k<2){ // edges are one step thinner than the core, and vanish at the tip
+   for(let x=ci-hf;x<ci-hc;x++)if(dth(x,y,k+1))ctx.fillRect(x,y,1,1);
+   for(let x=ci+hc+1;x<=ci+hf;x++)if(dth(x,y,k+1))ctx.fillRect(x,y,1,1)}}
+ ctx.globalAlpha=1}
 // ---- state ----
 const DIFF=[
  {n:'EASY',sp:105,gap:1.35,ramp:.35,lives:3,cm:.85,rs:2,lc:0,sig:1,wv:0},
@@ -347,9 +363,10 @@ function update(dt){
  spawnT-=dt;
  if(spawnT<=0){
   spawnT=Math.max(.4,(R?1.25:Math.max(.6,1.7-t*.01))*D.gap*(R?R.gap:1)*(.6+Math.random()*.8));
-  const lane=Math.random()<.5?-.5:.5,z=pos+560,ty=Math.floor(Math.random()*3);
-  if((!R||z<R.len-40)&&!cars.some(k=>Math.abs(k.z-z)<70&&k.lane!==lane))
-   cars.push({z,lane,ty,st:0,cd:1+Math.random()*2,tm:0,dir:0,to:0,v:ty===2?38+Math.random()*15:45+Math.random()*40})}
+    const ty=Math.floor(Math.random()*3),z=pos+560;
+  const lane=Math.random()<(ty===2?.15:.675)?-.5:.5; // left = fast lane, trucks mostly keep right
+  if((!R||z<R.len-40)&&!cars.some(k=>Math.abs(k.z-z)<70))
+   cars.push({z,lane,ty,st:0,cd:1+Math.random()*2,tm:0,dir:0,to:0,v:ty===2?38+Math.random()*15:lane<0?64+Math.random()*24:45+Math.random()*21})}
 }
 
 let UK=1;
@@ -430,7 +447,7 @@ function render(){
   }else if(o.k==='f')fin={p,y,yi};
   else if(o.k==='c'){const w=RH*p*.62,cx=CX[yi]+o.off*RH*p,yb=Math.round(y),im=TR[o.ty];
    const fz=Math.max(0,Math.min(1,(zr-110)/200));ctx.globalAlpha=1-dk*fz*.95;spr(im,cx,yb,w);ctx.globalAlpha=1;
-   lights.push({cx,yb,w,h:w*im.height/im.width,sg:o.sg})}
+   lights.push({cx,yb,w,h:w*im.height/im.width,sg:o.sg,off:o.off,zr})}
   else if(zr>-2)spr(TREES[o.ty],CX[yi]+o.off*RH*p,Math.round(y),RH*p*(o.ty===2?.4:.7));
  }
  ctx.restore();
@@ -444,6 +461,13 @@ function render(){
   ctx.fillStyle=P.j;
   for(const st of STARS){ctx.globalAlpha=dk*Math.max(0,.45+.55*Math.sin(blink*2.5+st[2]));ctx.fillRect(st[0],st[1],1,1)}
   ctx.globalAlpha=Math.min(1,dk*1.3);disc(40,42,6,P.j);disc(42,40,5,P.i);ctx.globalAlpha=1}
+ // headlight beams (night)
+ if(dk>.05){
+  for(const l of lights)beam(l.off,l.zr,110,.36,.3*dk*(1-Math.min(1,l.zr/450)*.5),l.yb-l.h);
+  if(state!=='over'&&!(inv>0&&Math.floor(inv*10)%2)){
+   const im=VEH[veh].s[0],sx=W/2+lean*9,w=RH*PP*.62*im.width/24;
+   beam((sx-CX[PY])/(RH*PP),PZ,70,w/(RH*PP)*.55,.3*dk,PY-w*im.height/im.width)}}
+
  if(fin)drawFinish(fin.p,fin.y,fin.yi);
  const bl=Math.floor(blink*5)%2;
  for(const l of lights){
