@@ -169,6 +169,63 @@ rd=diff;
 function save(k,v){try{localStorage.setItem(k,v)}catch(e){}}
 function fmt(x){const m=Math.floor(x/60),r=x-m*60;return m+':'+(r<10?'0':'')+r.toFixed(1)}
 const CX=new Float32Array(H),PP=(PY-HZ)/(H-HZ),PZ=Z0/PP-Z0;
+
+// ---- city scenery: continuous facade walls + sidewalk ----
+// WL wall distance from road centre (lane units); PXMAX rider limit in the city (the wall);
+// ZONE length of an infinite-mode zone; FH floor height; FMIN/FMAX floors per building;
+// BL building length; WP window pitch; WINZR window draw distance; DEPTH building depth (end faces)
+const CITY={WL:1.55,PXMAX:1.35,ZONE:1400,FH:.9,FMIN:3,FMAX:6,BL:44,WP:11,WINZR:230,DEPTH:2.4};
+const CT=new Uint8Array(H+2),TOPS=[new Float32Array(1400),new Float32Array(1400)];
+const hz=n=>{n=(n+1013)|0;n=Math.imul(n^(n>>>16),2246822507);n=Math.imul(n^(n>>>13),3266489909);return(n^(n>>>16))>>>0};
+function cityAt(z){
+ if(runMode==='tour'){const r=routes[ri];return !!(r&&r.city)}
+ const i=Math.floor(z/CITY.ZONE);
+ return i>0&&((hz(i)>>>13)&1)===1}
+function drawWalls(){
+ const Q=1+CITY.DEPTH/CITY.WL,YM=HZ+8*(H-HZ),sl=(CX[H-1]-CX[H-4])/3;
+ for(let side=0;side<2;side++){
+  const tp=TOPS[side],sg=side?1:-1,wall=side?[P.c,P.e]:[P.f,P.e],win=side?P.a:P.b,trim=side?P.f:P.g;
+  const cxAt=r=>r<H?CX[r]:CX[H-1]+sl*(r-H+1);
+  tp.fill(1e9);
+  let pbi=null,y=HZ+2;
+  while(y<YM){
+   const yr=y,virt=yr>=H;let dy=1;   // rows below the screen edge (the wall beside the rider) are stepped in chunks
+   if(virt)dy=Math.max(1,Math.min(8,Math.floor(1/Math.max(.01,Math.abs(sl+sg*CITY.WL*RH/(H-HZ))))));
+   y+=dy;
+   const p=(yr-HZ)/(H-HZ),zr=Z0/p-Z0,zw=pos+zr;
+   if(!(virt?cityAt(zw):CT[yr])){pbi=null;continue}
+   const bi=Math.floor(zw/CITY.BL),hh=hz(bi*2+side)>>>11,F=CITY.FMIN+hh%(CITY.FMAX-CITY.FMIN+1),v=(hh>>>4)&1;
+   const top=yr-F*CITY.FH*RH*p,ty=Math.round(top);
+   tp[yr]=top;
+   const x0=cxAt(yr)+sg*CITY.WL*RH*p,x1=cxAt(yr-dy)+sg*CITY.WL*RH*((yr-dy-HZ)/(H-HZ));
+   const xa=Math.round(side?x1:x0),xb=Math.round(side?x0:x1);
+   if(xb<0||xa>=W){if(virt&&(side?xa>=W:xb<0))break;pbi=bi;continue}   // off screen (below the screen edge: and every nearer row too)
+   const w=xb-xa+1;
+   // end faces of taller buildings further along, seen above this one's roof
+   let mp=1e9;
+   for(let k=Math.max(HZ+1,Math.ceil(HZ+(yr-HZ)/Q));k<yr;k++)if(tp[k]<mp)mp=tp[k];
+   if(mp<top){ctx.fillStyle=P.b;const m=Math.round(mp);ctx.fillRect(xa,m,w,ty-m)}
+   // first row of a city stretch: the front face of the first building
+   if(yr<H-1&&!CT[yr+1]){const xo=Math.round(CX[yr]+sg*(CITY.WL+CITY.DEPTH)*RH*p),c0=side?xa:Math.min(xo,xa),c1=side?Math.max(xo,xb):xb;
+    ctx.fillStyle=P.c;ctx.fillRect(c0,ty,c1-c0+1,yr-ty+1);ctx.fillStyle=P.e;ctx.fillRect(c0,ty,c1-c0+1,1);ctx.fillStyle=P.a;
+    for(let c=0;c<4;c++)for(let f=0;f<F;f++){
+     const la=x0+sg*(c*.6+.2)*RH*p,lb=x0+sg*(c*.6+.55)*RH*p,wx=Math.round(Math.min(la,lb)),ww=Math.max(1,Math.round(Math.abs(lb-la)));
+     const y1=Math.round(yr-(f+.72)*CITY.FH*RH*p),y0=Math.round(yr-(f+.28)*CITY.FH*RH*p);
+     if(y0>=ty)ctx.fillRect(wx,y1,ww,Math.max(1,y0-y1))}}
+   ctx.fillStyle=wall[v];ctx.fillRect(xa,ty,w,yr-ty+1);
+   ctx.fillStyle=trim;ctx.fillRect(xa,ty,w,1);
+   if(pbi!==null&&bi!==pbi){ctx.fillStyle=P.b;ctx.fillRect(side?xa:xb,ty,1,yr-ty+1)}
+   if(zr<CITY.WINZR){
+    const ph=((zw-bi*CITY.BL)%CITY.WP)/CITY.WP;
+    if(ph>.2&&ph<.72){
+     ctx.fillStyle=win;
+     for(let f=0;f<F;f++){
+      const y1=yr-(f+.72)*CITY.FH*RH*p,y0=yr-(f+.28)*CITY.FH*RH*p,wy=Math.round(y1),wh=Math.max(1,Math.round(y0)-wy);
+      if(wy>=H)continue;
+      if(wy+wh<0)break;
+      ctx.fillRect(xa,wy,w,wh)}}}
+   pbi=bi}}}
+
 function reset(){pos=0;px=0;speed=0;cars=[];inv=0;t=0;spawnT=1;bg=0;sc=0;lean=0;holdT=0;holdDir=0;padState={l:false,r:false,b:false,a:false}}
 function buildTour(n){const r=[];for(let i=0;i<n;i++){const d=ROUTES[Math.round(i*6/(n-1))];r.push(Object.assign({},d,{sec:makeSections(d.seed,d.sharp,d.len)}))}return r}
 function startRoute(){const R=routes[ri];setTrack(R.sec);reset();rt=0;crashes=0;clT=0;state='play'}
@@ -322,7 +379,7 @@ function update(dt){
  const rate=1.8*(.6+.5*Math.min(1,holdT/.3))*(1+Math.max(0,speed-100)/100)*steerScale;
  px+=sd*rate*dt-c*speed*dt*.004;
  lean+=(sd*(.12+.16*Math.min(1,speed/180))*steerScale-lean)*Math.min(1,dt*12);
- px=Math.max(-1.6,Math.min(1.6,px));
+ {const pm=cityAt(pos+PZ)?CITY.PXMAX:1.6;px=Math.max(-pm,Math.min(pm,px))}
  pos+=speed*dt;bg+=c*speed*dt*.08;sc=Math.floor(pos/5);
  if(R&&pos>=R.len){state='cleared';clT=0;return}
 
@@ -405,6 +462,7 @@ function render(){
  const bh=Math.ceil(HZ/SKY.length);
  SKY.forEach((c,i)=>{ctx.fillStyle=c;ctx.fillRect(0,i*bh,W,bh)});
  {const sy=Math.round(48+(HZ+14-48)*dk);disc(118,sy,10,P.i);disc(118,sy,7,P.j)}
+ if(!cityAt(pos+450))
  for(let x=0;x<W;x++){
   let h=16+9*Math.sin((x+bg*.5)*.05+1)+5*Math.sin((x+bg*.5)*.13);
   ctx.fillStyle=P.f;ctx.fillRect(x,Math.round(HZ-h),1,Math.round(h));
@@ -419,8 +477,8 @@ function render(){
   dx+=curveAt(zw)*.004;x+=dx;
   const cx=x-px*RH*p,rw=RH*p,b=Math.floor(zw/16)&1,ci=Math.round(cx);
   CX[y]=cx;
-  const far=p<.3;
-  ctx.fillStyle=b?(far?P.g:P.f):(far?P.f:P.e);ctx.fillRect(0,y,W,1);
+    const far=p<.3,cty=cityAt(zw);CT[y]=cty?1:0;
+  ctx.fillStyle=cty?(Math.floor(zw/8)&1?P.i:P.h):(b?(far?P.g:P.f):(far?P.f:P.e));ctx.fillRect(0,y,W,1);
   const rb=Math.round(rw*1.12),r=Math.round(rw),sh=Math.max(1,Math.round(rw*.03));
   ctx.fillStyle=P.a;ctx.fillRect(ci-rb-1,y,rb*2+2,1);
   ctx.fillStyle=b?P.c:P.j;ctx.fillRect(ci-rb,y,rb*2,1);
@@ -428,11 +486,12 @@ function render(){
   ctx.fillStyle=b?P.h:'#92b30f';ctx.fillRect(ci-r,y,r*2,1);
   if(b){ctx.fillStyle=P.e;const dw=Math.max(1,Math.round(rw*.04));ctx.fillRect(Math.round(cx-dw/2),y,dw,1)}
  }
+  drawWalls();
  // sprites sorted far to near
  const L=[];let fin=null;const lights=[];
  for(let i=Math.floor(pos/36);i<=Math.floor((pos+600)/36);i++){
   const hh=(Math.imul(i,2654435761)>>>0);
-  if((hh>>>6)%4===0)continue;
+  if((hh>>>6)%4===0||cityAt(i*36))continue;
   L.push({z:i*36,k:'s',ty:(hh>>>1)%3,off:((hh&1)?1:-1)*(1.3+((hh>>>3)%5)*.22)})}
  for(const c of cars)if(c.z-pos<600)L.push({z:c.z,k:'c',ty:c.ty,off:c.lane,sg:c.st?c.dir:0});
  if(runMode==='tour'&&routes[ri])L.push({z:routes[ri].len,k:'f'});
@@ -459,8 +518,8 @@ function render(){
    ctx.globalAlpha=a*dk;ctx.fillRect(0,y,W,2)}
   ctx.globalAlpha=1;
   ctx.fillStyle=P.j;
-  for(const st of STARS){ctx.globalAlpha=dk*Math.max(0,.45+.55*Math.sin(blink*2.5+st[2]));ctx.fillRect(st[0],st[1],1,1)}
-  ctx.globalAlpha=Math.min(1,dk*1.3);disc(40,42,6,P.j);disc(42,40,5,P.i);ctx.globalAlpha=1}
+  if(!cityAt(pos+450))for(const st of STARS){ctx.globalAlpha=dk*Math.max(0,.45+.55*Math.sin(blink*2.5+st[2]));ctx.fillRect(st[0],st[1],1,1)}
+  if(!cityAt(pos+450)){ctx.globalAlpha=Math.min(1,dk*1.3);disc(40,42,6,P.j);disc(42,40,5,P.i);ctx.globalAlpha=1}}
  // headlight beams (night)
  if(dk>.05){
   for(const l of lights)beam(l.off,l.zr,110,.36,.3*dk*(1-Math.min(1,l.zr/450)*.5),l.yb-l.h);
@@ -555,7 +614,7 @@ function render(){
   btn(26,182-s,W-52,16,'BACK',closeMenu,1)
  }
  if(state==='menu'){
-  const build='BUILD 261210-1004',by=mode==='tour'?206:188;
+  const build='BUILD 261210-1451',by=mode==='tour'?206:188;
   btns.push({x:52,y:by,w:56,h:12,fn:()=>{},hold:hardRefresh});
   ctx.font='bold 6px "Courier New",monospace';
   const w=ctx.measureText(build).width+8;
