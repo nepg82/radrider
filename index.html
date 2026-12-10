@@ -543,24 +543,25 @@ function render(){
   btn(30,96,100,16,'RESUME',resume,1);btn(30,116,100,16,'RESTART',startGame);btn(30,136,100,16,'MENU',openMenu);
   btn(30,156,100,16,quitConfirm?'TAP AGAIN TO QUIT':'QUIT',quit,quitConfirm)
  }else if(state==='menu'){
-  panel(14,42,W-28,162);big('MENU',49,P.j);
+  const mt=mode==='tour',s=mt?0:18; // infinite mode hides the ROUTES row; everything below slides up
+  panel(14,42,W-28,162-s);big('MENU',49,P.j);
   if(menuFrom==='paused')T('APPLIES NEXT RUN',W/2,61,P.g,'center');
   btn(26,72,W-52,16,'MODE: '+(mode==='tour'?'TOUR':'INFINITE'),cycleMode);
-  btn(26,90,24,16,'-',()=>chRoutes(-1));btn(52,90,56,16,'ROUTES '+nRoutes,()=>{},0);btn(110,90,24,16,'+',()=>chRoutes(1));
-  btn(26,108,W-52,16,'DIFFICULTY: '+D.n,cycleDiff);
-  btn(26,126,W-52,16,'TIME: '+['DAY','NIGHT','CYCLE'][tm],cycleTm);
-  btn(26,144,W-52,16,'CONTROLS: '+(ctrl?'PAD':'AUTO'),cycleCtrl);
-  btn(26,162,W-52,16,confirmReset?'TAP TO CONFIRM':'RESET BEST SCORES',resetBest,confirmReset);
-  btn(26,182,W-52,16,'BACK',closeMenu,1)
+  if(mt){btn(26,90,24,16,'-',()=>chRoutes(-1));btn(52,90,56,16,'ROUTES '+nRoutes,()=>{},0);btn(110,90,24,16,'+',()=>chRoutes(1))}
+  btn(26,108-s,W-52,16,'DIFFICULTY: '+D.n,cycleDiff);
+  btn(26,126-s,W-52,16,'TIME: '+['DAY','NIGHT','CYCLE'][tm],cycleTm);
+  btn(26,144-s,W-52,16,'CONTROLS: '+(ctrl?'PAD':'AUTO'),cycleCtrl);
+  btn(26,162-s,W-52,16,confirmReset?'TAP TO CONFIRM':'RESET BEST SCORES',resetBest,confirmReset);
+  btn(26,182-s,W-52,16,'BACK',closeMenu,1)
  }
  if(state==='menu'){
-  const build='BUILD 261210-0800';
-  btns.push({x:52,y:206,w:56,h:12,fn:()=>{},hold:hardRefresh});
+  const build='BUILD 261210-1004',by=mode==='tour'?206:188;
+  btns.push({x:52,y:by,w:56,h:12,fn:()=>{},hold:hardRefresh});
   ctx.font='bold 6px "Courier New",monospace';
   const w=ctx.measureText(build).width+8;
   ctx.fillStyle=P.a;
-  ctx.fillRect((W-w)/2,206,w,12);
-  T(build,W/2,208,P.h,'center');}
+  ctx.fillRect((W-w)/2,by,w,12);
+  T(build,W/2,by+2,P.h,'center');}
   
   if(toastT>0){
    ctx.font='bold 6px "Courier New",monospace';
