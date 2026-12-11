@@ -175,7 +175,7 @@ const CX=new Float32Array(H),PP=(PY-HZ)/(H-HZ),PZ=Z0/PP-Z0;
 // ZONE length of an infinite-mode zone; FH floor height; FMIN/FMAX floors per building;
 // BL building length; WP window pitch; WINZR window draw distance; DEPTH building depth (end faces)
 // LIT share of windows that light up at night; FAR how far away (units) lit windows still show as specks
-const CITY={WL:1.55,PXMAX:1.35,ZONE:1400,FH:.9,FMIN:3,FMAX:6,BL:44,WP:11,WINZR:230,DEPTH:2.4,LIT:.4,FAR:900};
+const CITY={WL:1.55,PXMAX:1.35,ZONE:1408,FH:.9,FMIN:3,FMAX:6,BL:44,WP:11,WINZR:200,Z1:120,Z2:320,DEPTH:2.4,LIT:.4,FAR:900};
 const SKYT=new Int16Array(W),CT=new Uint8Array(H+2),TOPS=[new Float32Array(1400),new Float32Array(1400)];
 const hz=n=>{n=(n+1013)|0;n=Math.imul(n^(n>>>16),2246822507);n=Math.imul(n^(n>>>13),3266489909);return(n^(n>>>16))>>>0};
 function cityAt(z){
@@ -183,10 +183,10 @@ function cityAt(z){
  const i=Math.floor(z/CITY.ZONE);
  return i>0&&((hz(i)>>>13)&1)===1}
 const LMAX=4096,LW=new Int16Array(LMAX*4),LA=new Float32Array(LMAX),LC=new Uint8Array(LMAX);let LN=0;
-function lit(x,y,w,h,k){   // queue a lit window (drawn after the night tint); k = stable id of the window
- const hh=hz(k),r=(hh>>>8)/16777216;
- if(r>=CITY.LIT||LN>=LMAX)return;
- const al=Math.min(1,(dk-r/CITY.LIT*.9)*6);   // each window has its own switch-on moment during dusk
+function lit(x,y,w,h,k,fd){   // queue a lit window (drawn after the night tint); k = stable id of the window; fd = 1 near .. 0 far (thins and dims distant windows)
+ const hh=hz(k),r=(hh>>>8)/16777216,d=fd===undefined?1:fd;
+ if(r>=CITY.LIT*d||LN>=LMAX)return;
+ const al=Math.min(1,(dk-r/CITY.LIT*.9)*6)*(.35+.65*d);   // each window has its own switch-on moment during dusk
  if(al<=0)return;
  LW[LN*4]=x;LW[LN*4+1]=y;LW[LN*4+2]=w;LW[LN*4+3]=h;LA[LN]=al;
  const ar=w*h;LC[LN]=ar>220?2:ar>70?1:hh&1;LN++}   // big (close) windows are dimmer so they don't glare
@@ -194,57 +194,93 @@ function drawLit(){
  for(let c=0;c<3;c++){ctx.fillStyle=[P.j,P.i,P.g][c];
   for(let i=0;i<LN;i++)if(LC[i]===c){ctx.globalAlpha=LA[i];ctx.fillRect(LW[i*4],LW[i*4+1],LW[i*4+2],LW[i*4+3])}}
  ctx.globalAlpha=1}
+// building height in floors: blends toward the average between Z1 and Z2 (see CITY)
+function bFl(bi,side,zr){
+ const F=CITY.FMIN+(hz(bi*2+side)>>>11)%(CITY.FMAX-CITY.FMIN+1),t=Math.max(0,Math.min(1,(zr-CITY.Z1)/(CITY.Z2-CITY.Z1)));
+ return F+((CITY.FMIN+CITY.FMAX)/2-F)*t*t*(3-2*t)}
+// lit windows beyond the row-drawn range: projected one by one from the world, so they glide instead of flickering
+function farLights(side){
+ const sg=side?1:-1,BL=CITY.BL,WP=CITY.WP,WZ=CITY.WINZR;
+ for(let bi=Math.floor((pos+WZ)/BL);bi<=Math.floor((pos+CITY.FAR)/BL);bi++){
+  if(!cityAt(bi*BL+BL/2))continue;
+  for(let wi=0;wi<4;wi++){
+   const zA=bi*BL+(wi+.2)*WP-pos,zB=bi*BL+(wi+.72)*WP-pos;
+   if(zA<WZ)continue;
+   const pA=Z0/(zA+Z0),pB=Z0/(zB+Z0),zC=(zA+zB)/2,pC=Z0/(zC+Z0),yC=HZ+pC*(H-HZ);
+   const iA=Math.round(HZ+pA*(H-HZ)),iB=Math.round(HZ+pB*(H-HZ));
+   if(iA>=H||iB<HZ+1||yC>=H-1)continue;
+   const xA=CX[iA]+sg*CITY.WL*RH*pA,xB=CX[iB]+sg*CITY.WL*RH*pB;
+   const x0=Math.round(Math.min(xA,xB)),ww=Math.max(1,Math.round(Math.abs(xA-xB)));
+   if(x0+ww<=0||x0>=W)continue;
+   const F=bFl(bi,side,zC),fd=1-.75*(zC-WZ)/(CITY.FAR-WZ);
+   for(let f=0;f+1<=F+1e-6;f++){
+    const wy=Math.round(yC-(f+.72)*CITY.FH*RH*pC),wh=Math.max(1,Math.round(yC-(f+.28)*CITY.FH*RH*pC)-wy);
+    if(wy>=H)continue;
+    if(wy+wh<0)break;
+    lit(x0,wy,ww,wh,((bi*8+wi)*16+f)*2+side,fd)}}}}
 function drawWalls(){
  const Q=1+CITY.DEPTH/CITY.WL,YM=HZ+8*(H-HZ),sl=(CX[H-1]-CX[H-4])/3;
-  LN=0;const nite=dk>.05;
-  SKYT.fill(HZ);   // per column: the row where the buildings start (HZ = no buildings, just the horizon)
-  for(let side=0;side<2;side++){
+ LN=0;const nite=dk>.05;
+ SKYT.fill(HZ);   // per column: the row where the buildings start (HZ = no buildings, just the horizon)
+ for(let side=0;side<2;side++){
   const tp=TOPS[side],sg=side?1:-1,wall=side?[P.c,P.e]:[P.f,P.e],win=side?P.a:P.b,trim=side?P.f:P.g;
   const cxAt=r=>r<H?CX[r]:CX[H-1]+sl*(r-H+1);
   tp.fill(1e9);
-  let pbi=null,y=HZ+2;
+  let y=HZ+2;
   while(y<YM){
    const yr=y,virt=yr>=H;let dy=1;   // rows below the screen edge (the wall beside the rider) are stepped in chunks
    if(virt)dy=Math.max(1,Math.min(8,Math.floor(1/Math.max(.01,Math.abs(sl+sg*CITY.WL*RH/(H-HZ))))));
    y+=dy;
    const p=(yr-HZ)/(H-HZ),zr=Z0/p-Z0,zw=pos+zr;
-   if(!(virt?cityAt(zw):CT[yr])){pbi=null;continue}
-   const bi=Math.floor(zw/CITY.BL),hh=hz(bi*2+side)>>>11,F=CITY.FMIN+hh%(CITY.FMAX-CITY.FMIN+1),v=(hh>>>4)&1;
+   if(!(virt?cityAt(zw):CT[yr]))continue;
+   const bi=Math.floor(zw/CITY.BL),F=bFl(bi,side,zr),v=zr<CITY.Z2?(hz(bi*2+side)>>>15)&1:0;
    const top=yr-F*CITY.FH*RH*p,ty=Math.round(top);
    tp[yr]=top;
    const x0=cxAt(yr)+sg*CITY.WL*RH*p,x1=cxAt(yr-dy)+sg*CITY.WL*RH*((yr-dy-HZ)/(H-HZ));
    const xa=Math.round(side?x1:x0),xb=Math.round(side?x0:x1);
-   if(xb<0||xa>=W){if(virt&&(side?xa>=W:xb<0))break;pbi=bi;continue}   // off screen (below the screen edge: and every nearer row too)
+   if(xb<0||xa>=W){if(virt&&(side?xa>=W:xb<0))break;continue}   // off screen (below the screen edge: and every nearer row too)
    const w=xb-xa+1;
    // end faces of taller buildings further along, seen above this one's roof
    let mp=1e9;
    for(let k=Math.max(HZ+1,Math.ceil(HZ+(yr-HZ)/Q));k<yr;k++)if(tp[k]<mp)mp=tp[k];
-      let tt=ty;
+   let tt=ty;
    if(mp<top){ctx.fillStyle=P.b;const m=Math.round(mp);ctx.fillRect(xa,m,w,ty-m);tt=m}
    for(let c=Math.max(0,xa);c<=Math.min(W-1,xb);c++)if(tt<SKYT[c])SKYT[c]=tt;
-   // first row of a city stretch: the front face of the first building
-   if(yr<H-1&&!CT[yr+1]){const xo=Math.round(CX[yr]+sg*(CITY.WL+CITY.DEPTH)*RH*p),c0=side?xa:Math.min(xo,xa),c1=side?Math.max(xo,xb):xb;
-    for(let c=Math.max(0,c0);c<=Math.min(W-1,c1);c++)if(ty<SKYT[c])SKYT[c]=ty;
-    ctx.fillStyle=P.c;ctx.fillRect(c0,ty,c1-c0+1,yr-ty+1);ctx.fillStyle=P.e;ctx.fillRect(c0,ty,c1-c0+1,1);ctx.fillStyle=P.a;
-    for(let c=0;c<4;c++)for(let f=0;f<F;f++){
+   // first row of a city stretch: the front face of the zone's first building (not whichever building this row lands on)
+   if(yr<H-1&&!CT[yr+1]){
+    const bz=Math.floor(Math.floor(zw/CITY.ZONE)*CITY.ZONE/CITY.BL),Fc=bFl(bz,side,zr),tc=Math.round(yr-Fc*CITY.FH*RH*p);
+    const xo=Math.round(CX[yr]+sg*(CITY.WL+CITY.DEPTH)*RH*p),c0=side?xa:Math.min(xo,xa),c1=side?Math.max(xo,xb):xb;
+    for(let c=Math.max(0,c0);c<=Math.min(W-1,c1);c++)if(tc<SKYT[c])SKYT[c]=tc;
+    ctx.fillStyle=P.c;ctx.fillRect(c0,tc,c1-c0+1,yr-tc+1);ctx.fillStyle=P.e;ctx.fillRect(c0,tc,c1-c0+1,1);ctx.fillStyle=P.a;
+    for(let c=0;c<4;c++)for(let f=0;f+1<=Fc+1e-6;f++){
      const la=x0+sg*(c*.6+.2)*RH*p,lb=x0+sg*(c*.6+.55)*RH*p,wx=Math.round(Math.min(la,lb)),ww=Math.max(1,Math.round(Math.abs(lb-la)));
      const y1=Math.round(yr-(f+.72)*CITY.FH*RH*p),y0=Math.round(yr-(f+.28)*CITY.FH*RH*p);
-     if(y0>=ty){ctx.fillRect(wx,y1,ww,Math.max(1,y0-y1));if(nite)lit(wx,y1,ww,Math.max(1,y0-y1),(((bi*5+c)*16+f)*2+side)+1234567)}}}
+     if(y0>=tc){ctx.fillRect(wx,y1,ww,Math.max(1,y0-y1));if(nite)lit(wx,y1,ww,Math.max(1,y0-y1),(((bz*5+c)*16+f)*2+side)+1234567)}}}
    ctx.fillStyle=wall[v];ctx.fillRect(xa,ty,w,yr-ty+1);
    ctx.fillStyle=trim;ctx.fillRect(xa,ty,w,1);
-   if(pbi!==null&&bi!==pbi){ctx.fillStyle=P.b;ctx.fillRect(side?xa:xb,ty,1,yr-ty+1)}
-   if(zr<CITY.WINZR||(nite&&zr<CITY.FAR)){
+   if(zr>=CITY.WINZR){   // beyond the windows: faint floor lines (they stay put on screen as you travel, so they can't flicker)
+    ctx.fillStyle=side?(v?P.c:P.b):(v?P.c:P.e);
+    for(let f=1;f<F;f++){const fy=Math.round(yr-f*CITY.FH*RH*p);if(fy>ty)ctx.fillRect(xa,fy,w,1)}}
+   if(zr<CITY.WINZR){
     const lz=zw-bi*CITY.BL,wi=Math.floor(lz/CITY.WP),ph=(lz-wi*CITY.WP)/CITY.WP;
     if(ph>.2&&ph<.72){
-     const dark=zr<CITY.WINZR;
-     if(dark)ctx.fillStyle=win;
-     for(let f=0;f<F;f++){
+     ctx.fillStyle=win;
+     for(let f=0;f+1<=F+1e-6;f++){
       const y1=yr-(f+.72)*CITY.FH*RH*p,y0=yr-(f+.28)*CITY.FH*RH*p,wy=Math.round(y1),wh=Math.max(1,Math.round(y0)-wy);
       if(wy>=H)continue;
       if(wy+wh<0)break;
-      if(dark)ctx.fillRect(xa,wy,w,wh);
-      if(nite)lit(xa,wy,w,wh,((bi*8+wi)*16+f)*2+side)}}}
-   pbi=bi}}}
+      ctx.fillRect(xa,wy,w,wh);
+      if(nite)lit(xa,wy,w,wh,((bi*8+wi)*16+f)*2+side)}}}}
+  // seams between buildings, projected from the boundary's world position (one thin line each, so they move smoothly)
+  ctx.fillStyle=P.b;
+  for(let bi=Math.floor((pos-30)/CITY.BL)+1;bi*CITY.BL-pos<200;bi++){
+   const zb=bi*CITY.BL,zq=zb-pos;
+   if(!cityAt(zb)||!cityAt(zb-1))continue;
+   const pb=Z0/(zq+Z0),yb=HZ+pb*(H-HZ),xs=Math.round(cxAt(Math.round(yb))+sg*CITY.WL*RH*pb);
+   if(xs<0||xs>=W)continue;
+   const tb=Math.round(yb-Math.min(bFl(bi-1,side,zq),bFl(bi,side,zq))*CITY.FH*RH*pb);
+   ctx.fillRect(xs,tb,1,Math.round(yb)-tb+1)}
+  if(nite)farLights(side)}}
 
 function reset(){pos=0;px=0;speed=0;cars=[];inv=0;t=0;spawnT=1;bg=0;sc=0;lean=0;holdT=0;holdDir=0;padState={l:false,r:false,b:false,a:false}}
 function buildTour(n){const r=[];for(let i=0;i<n;i++){const d=ROUTES[Math.round(i*6/(n-1))];r.push(Object.assign({},d,{sec:makeSections(d.seed,d.sharp,d.len)}))}return r}
@@ -642,7 +678,7 @@ function render(){
   btn(26,182-s,W-52,16,'BACK',closeMenu,1)
  }
  if(state==='menu'){
-  const build='BUILD 261210-2019',by=mode==='tour'?206:188;
+  const build='BUILD 261211-0718',by=mode==='tour'?206:188;
   btns.push({x:52,y:by,w:56,h:12,fn:()=>{},hold:hardRefresh});
   ctx.font='bold 6px "Courier New",monospace';
   const w=ctx.measureText(build).width+8;
