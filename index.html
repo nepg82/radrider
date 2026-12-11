@@ -174,16 +174,31 @@ const CX=new Float32Array(H),PP=(PY-HZ)/(H-HZ),PZ=Z0/PP-Z0;
 // WL wall distance from road centre (lane units); PXMAX rider limit in the city (the wall);
 // ZONE length of an infinite-mode zone; FH floor height; FMIN/FMAX floors per building;
 // BL building length; WP window pitch; WINZR window draw distance; DEPTH building depth (end faces)
-const CITY={WL:1.55,PXMAX:1.35,ZONE:1400,FH:.9,FMIN:3,FMAX:6,BL:44,WP:11,WINZR:230,DEPTH:2.4};
-const CT=new Uint8Array(H+2),TOPS=[new Float32Array(1400),new Float32Array(1400)];
+// LIT share of windows that light up at night; FAR how far away (units) lit windows still show as specks
+const CITY={WL:1.55,PXMAX:1.35,ZONE:1400,FH:.9,FMIN:3,FMAX:6,BL:44,WP:11,WINZR:230,DEPTH:2.4,LIT:.4,FAR:900};
+const SKYT=new Int16Array(W),CT=new Uint8Array(H+2),TOPS=[new Float32Array(1400),new Float32Array(1400)];
 const hz=n=>{n=(n+1013)|0;n=Math.imul(n^(n>>>16),2246822507);n=Math.imul(n^(n>>>13),3266489909);return(n^(n>>>16))>>>0};
 function cityAt(z){
  if(runMode==='tour'){const r=routes[ri];return !!(r&&r.city)}
  const i=Math.floor(z/CITY.ZONE);
  return i>0&&((hz(i)>>>13)&1)===1}
+const LMAX=4096,LW=new Int16Array(LMAX*4),LA=new Float32Array(LMAX),LC=new Uint8Array(LMAX);let LN=0;
+function lit(x,y,w,h,k){   // queue a lit window (drawn after the night tint); k = stable id of the window
+ const hh=hz(k),r=(hh>>>8)/16777216;
+ if(r>=CITY.LIT||LN>=LMAX)return;
+ const al=Math.min(1,(dk-r/CITY.LIT*.9)*6);   // each window has its own switch-on moment during dusk
+ if(al<=0)return;
+ LW[LN*4]=x;LW[LN*4+1]=y;LW[LN*4+2]=w;LW[LN*4+3]=h;LA[LN]=al;
+ const ar=w*h;LC[LN]=ar>220?2:ar>70?1:hh&1;LN++}   // big (close) windows are dimmer so they don't glare
+function drawLit(){
+ for(let c=0;c<3;c++){ctx.fillStyle=[P.j,P.i,P.g][c];
+  for(let i=0;i<LN;i++)if(LC[i]===c){ctx.globalAlpha=LA[i];ctx.fillRect(LW[i*4],LW[i*4+1],LW[i*4+2],LW[i*4+3])}}
+ ctx.globalAlpha=1}
 function drawWalls(){
  const Q=1+CITY.DEPTH/CITY.WL,YM=HZ+8*(H-HZ),sl=(CX[H-1]-CX[H-4])/3;
- for(let side=0;side<2;side++){
+  LN=0;const nite=dk>.05;
+  SKYT.fill(HZ);   // per column: the row where the buildings start (HZ = no buildings, just the horizon)
+  for(let side=0;side<2;side++){
   const tp=TOPS[side],sg=side?1:-1,wall=side?[P.c,P.e]:[P.f,P.e],win=side?P.a:P.b,trim=side?P.f:P.g;
   const cxAt=r=>r<H?CX[r]:CX[H-1]+sl*(r-H+1);
   tp.fill(1e9);
@@ -204,26 +219,31 @@ function drawWalls(){
    // end faces of taller buildings further along, seen above this one's roof
    let mp=1e9;
    for(let k=Math.max(HZ+1,Math.ceil(HZ+(yr-HZ)/Q));k<yr;k++)if(tp[k]<mp)mp=tp[k];
-   if(mp<top){ctx.fillStyle=P.b;const m=Math.round(mp);ctx.fillRect(xa,m,w,ty-m)}
+      let tt=ty;
+   if(mp<top){ctx.fillStyle=P.b;const m=Math.round(mp);ctx.fillRect(xa,m,w,ty-m);tt=m}
+   for(let c=Math.max(0,xa);c<=Math.min(W-1,xb);c++)if(tt<SKYT[c])SKYT[c]=tt;
    // first row of a city stretch: the front face of the first building
    if(yr<H-1&&!CT[yr+1]){const xo=Math.round(CX[yr]+sg*(CITY.WL+CITY.DEPTH)*RH*p),c0=side?xa:Math.min(xo,xa),c1=side?Math.max(xo,xb):xb;
+    for(let c=Math.max(0,c0);c<=Math.min(W-1,c1);c++)if(ty<SKYT[c])SKYT[c]=ty;
     ctx.fillStyle=P.c;ctx.fillRect(c0,ty,c1-c0+1,yr-ty+1);ctx.fillStyle=P.e;ctx.fillRect(c0,ty,c1-c0+1,1);ctx.fillStyle=P.a;
     for(let c=0;c<4;c++)for(let f=0;f<F;f++){
      const la=x0+sg*(c*.6+.2)*RH*p,lb=x0+sg*(c*.6+.55)*RH*p,wx=Math.round(Math.min(la,lb)),ww=Math.max(1,Math.round(Math.abs(lb-la)));
      const y1=Math.round(yr-(f+.72)*CITY.FH*RH*p),y0=Math.round(yr-(f+.28)*CITY.FH*RH*p);
-     if(y0>=ty)ctx.fillRect(wx,y1,ww,Math.max(1,y0-y1))}}
+     if(y0>=ty){ctx.fillRect(wx,y1,ww,Math.max(1,y0-y1));if(nite)lit(wx,y1,ww,Math.max(1,y0-y1),(((bi*5+c)*16+f)*2+side)+1234567)}}}
    ctx.fillStyle=wall[v];ctx.fillRect(xa,ty,w,yr-ty+1);
    ctx.fillStyle=trim;ctx.fillRect(xa,ty,w,1);
    if(pbi!==null&&bi!==pbi){ctx.fillStyle=P.b;ctx.fillRect(side?xa:xb,ty,1,yr-ty+1)}
-   if(zr<CITY.WINZR){
-    const ph=((zw-bi*CITY.BL)%CITY.WP)/CITY.WP;
+   if(zr<CITY.WINZR||(nite&&zr<CITY.FAR)){
+    const lz=zw-bi*CITY.BL,wi=Math.floor(lz/CITY.WP),ph=(lz-wi*CITY.WP)/CITY.WP;
     if(ph>.2&&ph<.72){
-     ctx.fillStyle=win;
+     const dark=zr<CITY.WINZR;
+     if(dark)ctx.fillStyle=win;
      for(let f=0;f<F;f++){
       const y1=yr-(f+.72)*CITY.FH*RH*p,y0=yr-(f+.28)*CITY.FH*RH*p,wy=Math.round(y1),wh=Math.max(1,Math.round(y0)-wy);
       if(wy>=H)continue;
       if(wy+wh<0)break;
-      ctx.fillRect(xa,wy,w,wh)}}}
+      if(dark)ctx.fillRect(xa,wy,w,wh);
+      if(nite)lit(xa,wy,w,wh,((bi*8+wi)*16+f)*2+side)}}}
    pbi=bi}}}
 
 function reset(){pos=0;px=0;speed=0;cars=[];inv=0;t=0;spawnT=1;bg=0;sc=0;lean=0;holdT=0;holdDir=0;padState={l:false,r:false,b:false,a:false}}
@@ -462,7 +482,6 @@ function render(){
  const bh=Math.ceil(HZ/SKY.length);
  SKY.forEach((c,i)=>{ctx.fillStyle=c;ctx.fillRect(0,i*bh,W,bh)});
  {const sy=Math.round(48+(HZ+14-48)*dk);disc(118,sy,10,P.i);disc(118,sy,7,P.j)}
- if(!cityAt(pos+450))
  for(let x=0;x<W;x++){
   let h=16+9*Math.sin((x+bg*.5)*.05+1)+5*Math.sin((x+bg*.5)*.13);
   ctx.fillStyle=P.f;ctx.fillRect(x,Math.round(HZ-h),1,Math.round(h));
@@ -515,11 +534,20 @@ function render(){
   ctx.fillStyle=P.d;
   for(let y=0;y<H;y+=2){
    const q=(y-HZ)/(H-HZ),a=y<HZ?.82-.3*(y/HZ):.82-.5*Math.pow(q,1.5);
-   ctx.globalAlpha=a*dk;ctx.fillRect(0,y,W,2)}
+   if(y>=HZ){ctx.globalAlpha=a*dk;ctx.fillRect(0,y,W,2);continue}
+   // above the horizon: sky gets the sky tint, buildings get the ground tint (no seam at the horizon)
+   for(let x=0;x<W;){const bld=SKYT[x]<=y;let x2=x+1;while(x2<W&&(SKYT[x2]<=y)===bld)x2++;
+    ctx.globalAlpha=(bld?.82:a)*dk;ctx.fillRect(x,y,x2-x,2);x=x2}}
   ctx.globalAlpha=1;
+  // stars and moon sit on top of the tint (so they stay bright), but only where the sky is visible
+  ctx.save();ctx.beginPath();
+  for(let x=0;x<W;){let x2=x+1;while(x2<W&&SKYT[x2]===SKYT[x])x2++;ctx.rect(x,0,x2-x,Math.max(0,SKYT[x]));x=x2}
+  ctx.clip();
   ctx.fillStyle=P.j;
-  if(!cityAt(pos+450))for(const st of STARS){ctx.globalAlpha=dk*Math.max(0,.45+.55*Math.sin(blink*2.5+st[2]));ctx.fillRect(st[0],st[1],1,1)}
-  if(!cityAt(pos+450)){ctx.globalAlpha=Math.min(1,dk*1.3);disc(40,42,6,P.j);disc(42,40,5,P.i);ctx.globalAlpha=1}}
+  for(const st of STARS){ctx.globalAlpha=dk*Math.max(0,.45+.55*Math.sin(blink*2.5+st[2]));ctx.fillRect(st[0],st[1],1,1)}
+  ctx.globalAlpha=Math.min(1,dk*1.3);disc(40,42,6,P.j);disc(42,40,5,P.i);
+  ctx.restore();ctx.globalAlpha=1}
+  drawLit();
  // headlight beams (night)
  if(dk>.05){
   for(const l of lights)beam(l.off,l.zr,110,.36,.3*dk*(1-Math.min(1,l.zr/450)*.5),l.yb-l.h);
