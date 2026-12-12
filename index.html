@@ -32,6 +32,22 @@ const cv=document.getElementById('c'),ctx=cv.getContext('2d'),uc=document.getEle
 ctx.imageSmoothingEnabled=false;
 const W=160,H=240,HZ=86,Z0=40,RH=70,PY=200,BR=H-34;
 const P={d:'#0b260b',a:'#0f380f',b:'#1f4d1c',c:'#306230',e:'#4a7a1e',f:'#6a9a1a',g:'#8bac0f',h:'#9bbc0f',i:'#b6d44a',j:'#d4e88a'};
+// ---- color schemes: each is a 10-step ramp (dark -> light). applyScheme() updates P in place, then rebuilds the sprites. ----
+// k, l, m are in-between shades (sky bands, road stripe): schemes without an explicit x derive them from the ramp. bg = [light-OS, dark-OS] page background (omit to keep the CSS default).
+function mix(a,b,t){const A=parseInt(a.slice(1),16),B=parseInt(b.slice(1),16);let o=0;for(const s of[16,8,0]){const x=(A>>s)&255,y=(B>>s)&255;o=o*256+Math.round(x+(y-x)*t)}return'#'+o.toString(16).padStart(6,'0')}
+function rgba(h,a){return'rgba('+parseInt(h.slice(1,3),16)+','+parseInt(h.slice(3,5),16)+','+parseInt(h.slice(5,7),16)+','+a+')'}
+const SCHEMES=[
+ {n:'GREEN',p:{d:'#0b260b',a:'#0f380f',b:'#1f4d1c',c:'#306230',e:'#4a7a1e',f:'#6a9a1a',g:'#8bac0f',h:'#9bbc0f',i:'#b6d44a',j:'#d4e88a'},x:{k:'#95b60f',l:'#a8c82a',m:'#92b30f'}},
+ {n:'AMBER',p:{d:'#130e00',a:'#281e00',b:'#463500',c:'#664d00',e:'#876700',f:'#b48900',g:'#d2a000',h:'#e9b100',i:'#ffd13d',j:'#ffeeb8'},bg:['#ffe07a','#130e00']},
+ {n:'GRAY',p:{d:'#0e0e0e',a:'#1e1e1e',b:'#353535',c:'#4d4d4d',e:'#666666',f:'#888888',g:'#9f9f9f',h:'#b0b0b0',i:'#d0d0d0',j:'#eeeeee'},bg:['#dfdfdf','#0e0e0e']}];
+let scheme=0;
+function applyChrome(){const S=SCHEMES[scheme],root=document.documentElement;let dark=false;try{dark=matchMedia('(prefers-color-scheme:dark)').matches}catch(e){}
+ if(S.bg)root.style.setProperty('--bg',S.bg[dark?1:0]);else root.style.removeProperty('--bg');
+ const m=document.querySelector('meta[name="theme-color"]');if(m)m.setAttribute('content',P.a)}
+function applyScheme(i){scheme=i;const S=SCHEMES[i],x=S.x||{};Object.assign(P,S.p);
+ P.k=x.k||mix(P.g,P.h,.625);P.l=x.l||mix(P.h,P.i,.48);P.m=x.m||mix(P.g,P.h,.44);
+ buildSprites();applyChrome()}
+try{matchMedia('(prefers-color-scheme:dark)').addEventListener('change',applyChrome)}catch(e){}
 const DEFSEC=[[500,0],[450,.8],[350,0],[500,-1],[300,0],[600,1.2],[400,-.6],[500,0],[450,-1.4],[400,.5]];
 let SEC,N,ST,TOT,CM=1;
 function setTrack(sec){SEC=sec||DEFSEC;N=SEC.length;ST=[];TOT=0;SEC.forEach(q=>{ST.push(TOT);TOT+=q[0]})}
@@ -78,7 +94,6 @@ function bikeS(lit){return mk(14,20,(r,g)=>{
  r(2,5,10,5,P.a);r(3,5,8,1,P.e);r(6,6,2,4,P.c);
  r(0,6,3,2,P.a);r(11,6,3,2,P.a);r(0,8,2,1,P.d);r(12,8,2,1,P.d);
  r(4,0,6,5,P.c);r(5,0,4,1,P.i);r(5,1,1,2,P.e);g.clearRect(4,0,1,1);g.clearRect(9,0,1,1);})}
-const PL=bikeS(0),PLB=bikeS(1);
 
 // 4-into-4 chopper, seen from behind: ape hangers, curved sissy bar, fat tire, 2+2 pipes per side
 function chopS(lit){return mk(18,22,r=>{
@@ -112,14 +127,20 @@ function roadS(lit){const t=lit?P.i:P.a,d=lit?P.j:P.h;return mk(20,14,r=>{
  r(5,10,10,2,P.b);r(5,12,10,1,P.d);
  r(2,10,3,4,P.d);r(15,10,3,4,P.d);
  r(5,11,2,1,P.j);r(13,11,2,1,P.j)})}
+// every palette-dependent sprite is built here, so a color scheme change can rebuild them
+let PL,PLB,VEH,HEL,INF,TR,TREES,SKY;
+function buildSprites(){
+PL=bikeS(0);PLB=bikeS(1);
 // lean: tilts in corners. sh: shadow half-width. nl/nb: night taillights [dx,dy,w] (normal / braking)
-const VEH=[
+VEH=[
  {n:'SPORT',s:[PL,PLB],lean:1,sh:7,nl:[[-2,-11,5]],nb:[[-3,-11,7]]},
  {n:'CHOPPER',s:[chopS(0),chopS(1)],lean:1,sh:9,nl:[[-2,-12,4]],nb:[[-3,-12,6]]},
  {n:'ROADSTER',s:[roadS(0),roadS(1)],lean:0,sh:12,nl:[[-9,-8,5],[4,-8,5]],nb:[[-10,-8,7],[3,-8,7]]}];
-const HEL=mk(11,8,r=>{r(2,0,6,1,P.h);r(1,1,8,1,P.h);r(2,1,3,1,P.j);r(0,2,10,3,P.h);r(0,5,11,2,P.h);r(0,6,7,1,P.g);r(1,7,7,1,P.g);r(7,7,3,1,P.g);r(5,2,5,3,P.b);r(6,3,2,1,P.i);r(9,5,1,1,P.d)});
-const TR=[carS(P.e,P.c,P.g,P.b,P.a,0),carS(P.c,P.b,P.f,P.j,P.a,0),truckS(P.f,P.c,P.i)];
-const TREES=[treeS(0),treeS(1),treeS(2)];
+HEL=mk(11,8,r=>{r(2,0,6,1,P.h);r(1,1,8,1,P.h);r(2,1,3,1,P.j);r(0,2,10,3,P.h);r(0,5,11,2,P.h);r(0,6,7,1,P.g);r(1,7,7,1,P.g);r(7,7,3,1,P.g);r(5,2,5,3,P.b);r(6,3,2,1,P.i);r(9,5,1,1,P.d)});
+INF=mk(13,7,r=>{['..XX.....XX..','.X..X...X..X.','X....X.X....X','X.....X.....X','X....X.X....X','.X..X...X..X.','..XX.....XX..'].forEach((q,y)=>{for(let x=0;x<13;x++)if(q[x]==='X')r(x,y,1,1,P.h)})});
+TR=[carS(P.e,P.c,P.g,P.b,P.a,0),carS(P.c,P.b,P.f,P.j,P.a,0),truckS(P.f,P.c,P.i)];
+TREES=[treeS(0),treeS(1),treeS(2)];
+SKY=[P.g,P.k,P.h,P.l,P.i]}
 function spr(img,cx,yb,w){const h=w*img.height/img.width;ctx.drawImage(img,Math.round(cx-w/2),Math.round(yb-h),Math.max(1,Math.round(w)),Math.max(1,Math.round(h)))}
 function disc(cx,cy,rad,col){ctx.fillStyle=col;for(let dy=-rad;dy<=rad;dy++){const w=Math.round(Math.sqrt(rad*rad-dy*dy));ctx.fillRect(cx-w,cy+dy,w*2,1)}}
 // headlight beam
@@ -146,6 +167,7 @@ const DIFF=[
  {n:'HARD',sp:135,gap:.75,ramp:.7,lives:3,cm:1.1,rs:0,lc:.6,sig:.9,wv:0},
  {n:'EXPERT',sp:150,gap:.6,ramp:.9,lives:1,cm:1.35,rs:0,lc:1,sig:.7,wv:1}];
 // rs = life restore after a route: 2 any finish, 1 clean finish, 0 never
+const CRZ={ARM:.25,RANGE:170,GAP:42,KP:.6,DEC:100,TAP:.4,CALM:0}; // cruise: ARM (touch-AUTO only) how close to the lead's speed you must be when releasing the brake, RANGE max engage distance, GAP held distance, KP gap gain, DEC braking rate, TAP double-tap window in seconds, CALM traffic density frozen at the level of this many seconds into a run (0 = starting density, 110 = max)
 const ROUTES=[
  {name:'COAST ROAD',len:7000,seed:11,sharp:.7,gap:1.3,spd:-10},
  {name:'COUNTRYSIDE',len:8000,seed:23,sharp:.9,gap:1.15,spd:0},
@@ -157,15 +179,18 @@ const ROUTES=[
 let state='title',menuFrom='title',pos=0,px=0,speed=0,cars=[],lives=3,inv=0,t=0,spawnT=1,bg=0,overT=0,blink=0,braking=false,gassing=false,bothT=0,sc=0,
  diff=1,rd=1,mode='inf',runMode='inf',nRoutes=5,routes=[],ri=0,rt=0,crashes=0,clT=0,tourTime=0,restored=false,newBest=false,bestT=0,
  confirmReset=false,quitConfirm=false,his=[0,0,0,0],btns=[],holdBtn=null,toast='',toastT=0,holdDir=0,holdT=0,lean=0,dk=0,tm=2,rtm=2,veh=0,ctrl=0,
- padState={l:false,r:false,b:false,a:false};
+ padState={l:false,r:false,b:false,a:false},
+ god=false,rgod=false,fol=false,gp=false,ap=false,tapT=9,fl=.5; // cruise egg: god = toggled on title (session only), rgod = latched at run start, fol = following, gp = gas last frame
 try{const d0=localStorage.getItem('rr-diff');if(d0!==null)diff=Math.min(3,Math.max(0,+d0||0));
  if(localStorage.getItem('rr-mode')==='tour')mode='tour';
  const t0=localStorage.getItem('rr-tm');if(t0!==null)tm=Math.min(2,Math.max(0,+t0||0));
  const v0=localStorage.getItem('rr-veh');if(v0!==null)veh=Math.min(2,Math.max(0,+v0||0));
  const c0=localStorage.getItem('rr-ctrl');if(c0!==null)ctrl=c0==='1'?1:0;
  const n0=+localStorage.getItem('rr-n');if(n0)nRoutes=Math.min(7,Math.max(3,n0));
+ const s0=localStorage.getItem('rr-scheme');if(s0!==null)scheme=Math.min(SCHEMES.length-1,Math.max(0,+s0||0));
  for(let i=0;i<4;i++)his[i]=+localStorage.getItem('rr-hi'+i)||(i===1?+localStorage.getItem('rr-hi'):0)||0}catch(e){}
 rd=diff;
+applyScheme(scheme);
 function save(k,v){try{localStorage.setItem(k,v)}catch(e){}}
 function fmt(x){const m=Math.floor(x/60),r=x-m*60;return m+':'+(r<10?'0':'')+r.toFixed(1)}
 const CX=new Float32Array(H),PP=(PY-HZ)/(H-HZ),PZ=Z0/PP-Z0;
@@ -282,18 +307,18 @@ function drawWalls(){
    ctx.fillRect(xs,tb,1,Math.round(yb)-tb+1)}
   if(nite)farLights(side)}}
 
-function reset(){pos=0;px=0;speed=0;cars=[];inv=0;t=0;spawnT=1;bg=0;sc=0;lean=0;holdT=0;holdDir=0;padState={l:false,r:false,b:false,a:false}}
+function reset(){pos=0;px=0;speed=0;cars=[];inv=0;t=0;spawnT=1;bg=0;sc=0;lean=0;holdT=0;holdDir=0;fol=false;gp=false;ap=false;tapT=9;padState={l:false,r:false,b:false,a:false}}
 function buildTour(n){const r=[];for(let i=0;i<n;i++){const d=ROUTES[Math.round(i*6/(n-1))];r.push(Object.assign({},d,{sec:makeSections(d.seed,d.sharp,d.len)}))}return r}
 function startRoute(){const R=routes[ri];setTrack(R.sec);reset();rt=0;crashes=0;clT=0;state='play'}
 function nextRoute(){ri++;startRoute()}
-function startGame(){rd=diff;runMode=mode;rtm=tm;CM=DIFF[rd].cm;lives=DIFF[rd].lives;tourTime=0;ri=0;quitConfirm=false;
+function startGame(){rd=diff;runMode=mode;rtm=tm;rgod=god;CM=DIFF[rd].cm;lives=DIFF[rd].lives;tourTime=0;ri=0;quitConfirm=false;
  if(runMode==='tour'){routes=buildTour(nRoutes);startRoute()}else{routes=[];setTrack();reset();state='play'}}
 function toTitle(){state='title';lean=0;runMode='inf';routes=[];setTrack();sc=0;inv=0;quitConfirm=false}
 function finishRoute(){
  tourTime+=rt;overT=0;restored=false;const D=DIFF[rd];
  if(ri>=routes.length-1){
   const k='rr-bt'+rd+'_'+routes.length;let b=0;try{b=+localStorage.getItem(k)||0}catch(e){}
-  newBest=!b||tourTime<b;bestT=newBest?tourTime:b;if(newBest)save(k,tourTime);
+  newBest=!rgod&&(!b||tourTime<b);bestT=newBest?tourTime:b;if(newBest)save(k,tourTime);
   state='tourdone'
  }else{
   if(lives<D.lives&&(D.rs===2||(D.rs===1&&crashes===0))){lives++;restored=true}
@@ -308,6 +333,7 @@ function dkTarget(){
  return phaseDk(t)}
 function cycleVeh(d){veh=(veh+d+VEH.length)%VEH.length;save('rr-veh',veh)}
 function cycleTm(){tm=(tm+1)%3;save('rr-tm',tm)}
+function cycleScheme(){applyScheme((scheme+1)%SCHEMES.length);save('rr-scheme',scheme)}
 function cycleCtrl(){ctrl=ctrl?0:1;save('rr-ctrl',ctrl);for(const k in ptr)delete ptr[k]}
 function drawFinish(p,y,yi){
  const rw=RH*p,x0=CX[yi]-rw*1.12,wd=rw*2.24,n=14,sw=wd/n,ph=Math.max(2,Math.round(28*p)),bh=Math.max(2,Math.round(8*p)),py=Math.round(y),sh=Math.max(1,Math.round(3*p));
@@ -375,7 +401,7 @@ async function hardRefresh(){
 function press(cx,cy,id){
  if(state==='play'){if(cy<26){if(cx>=84&&cx<=116)pause();return true}return false}
  const b=btns.find(b=>cx>=b.x&&cx<b.x+b.w&&cy>=b.y&&cy<b.y+b.h);
- if(b){if(b.hold){holdBtn={x:b.x,y:b.y,id,t:0,fired:false,fn:b.fn,hold:b.hold}}else b.fn();return true}
+ if(b){if(b.hold){holdBtn={x:b.x,y:b.y,id,t:0,fired:false,fn:b.fn,hold:b.hold,ht:b.ht}}else b.fn();return true}
  cont();return true}
 addEventListener('pointerdown',e=>{const r=cv.getBoundingClientRect(),
  cx=(e.clientX-r.left)/r.width*W,cy=(e.clientY-r.top)/r.height*H;
@@ -404,7 +430,7 @@ addEventListener('keyup',e=>{
 function update(dt){
  blink+=dt;
  if(toastT>0)toastT-=dt;
- if(holdBtn&&!holdBtn.fired){holdBtn.t+=dt;if(holdBtn.t>=.8){holdBtn.fired=true;holdBtn.hold()}}
+ if(holdBtn&&!holdBtn.fired){holdBtn.t+=dt;if(holdBtn.t>=(holdBtn.ht||.8)){holdBtn.fired=true;holdBtn.hold()}}
  if(state==='over'||state==='results'||state==='tourdone')overT+=dt;
  if(state==='paused'||(state==='menu'&&menuFrom==='paused')||state==='results'||state==='tourdone')return;
  dk+=(dkTarget()-dk)*Math.min(1,dt*3);
@@ -414,6 +440,7 @@ function update(dt){
  t+=dt;rt+=dt;inv=Math.max(0,inv-dt);
  const inp=readInput();
  const off=Math.abs(px)>1.05,cap=off?55:R?D.sp+R.spd:D.sp+Math.min(60,t*D.ramp);
+ const s0=speed;
  if(!ctrl){
   bothT=inp.both?bothT+dt:0;
   braking=inp.b||bothT>.1;
@@ -428,6 +455,20 @@ function update(dt){
   else if(gassing)speed=speed<cap?Math.min(cap,speed+45*dt):Math.max(cap,speed-150*dt);
   else speed=Math.max(0,speed-20*dt);
  }
+ if(rgod||rd<2){ // cruise follow: Easy/Normal always, any difficulty in the egg mode. Double-tap gas (A / Up / W) toggles it; brake, lane change, off-road or a crash cancels it
+  const pz=pos+PZ;let ld=null;
+  for(const k of cars)if(k.z>pz&&Math.abs(k.lane-px)<.5&&(!ld||k.z<ld.z))ld=k;
+  tapT+=dt;let dbl=false;
+  if(inp.a&&!ap){dbl=tapT<CRZ.TAP;tapT=dbl?9:0}
+  ap=inp.a;
+  const lv=ld?(ld.ve||ld.v):0,near=ld&&ld.z-pz<CRZ.RANGE;
+  if(braking||off||(fol&&Math.abs(px-fl)>=.5))fol=false; // brake, off-road, or you left the lane you locked in
+  else if(dbl){if(fol)fol=false;else if(near){fol=true;fl=px<0?-.5:.5}}
+  else if(!ctrl&&!fol&&gassing&&!gp&&near&&s0<=lv*(1+CRZ.ARM)){fol=true;fl=px<0?-.5:.5} // touch AUTO has no gas button: brake, then release, still arms it
+  gp=gassing;
+  if(fol&&ld){const vt=Math.max(22,Math.min(cap,lv+(ld.z-pz-CRZ.GAP)*CRZ.KP));
+   speed=s0<vt?Math.min(vt,s0+45*dt):Math.max(vt,s0-CRZ.DEC*dt)}
+  else fol=false}
  const c=curveAt(pos+8);
  const sd=(inp.r?1:0)-(inp.l?1:0);
  if(sd===0){holdT=0;holdDir=0}else if(Math.sign(sd)!==holdDir){holdDir=Math.sign(sd);holdT=0}else holdT+=dt;
@@ -446,7 +487,7 @@ function update(dt){
    const lead=ahead(k),gap=lead?lead.z-k.z:999;
    let vEff=k.v;
    if(lead&&gap<38)vEff=Math.min(vEff,lead.v*(gap<28?.85:1));
-   k.z+=vEff*dt;
+   k.z+=vEff*dt;k.ve=vEff;
    if(lead&&lead.z-k.z<25)k.z=lead.z-25;
    if(k.st===0){
     k.cd-=dt;
@@ -470,12 +511,12 @@ function update(dt){
  cars=cars.filter(k=>k.z>pos-30);
  if(inv<=0)for(const k of cars){
   if(Math.abs(k.z-pos-PZ)<3&&Math.abs(k.lane-px)<.4){
-   lives--;crashes++;inv=1.6;speed=20;
-   if(lives<=0){state='over';overT=0;if(!R&&sc>his[rd]){his[rd]=sc;save('rr-hi'+rd,sc)}}
+   if(!rgod)lives--;crashes++;inv=1.6;speed=20;fol=false;
+   if(lives<=0){state='over';overT=0;if(!R&&!rgod&&sc>his[rd]){his[rd]=sc;save('rr-hi'+rd,sc)}}
    break}}
  spawnT-=dt;
  if(spawnT<=0){
-  spawnT=Math.max(.4,(R?1.25:Math.max(.6,1.7-t*.01))*D.gap*(R?R.gap:1)*(.6+Math.random()*.8));
+  spawnT=Math.max(.4,(R?1.25:Math.max(.6,1.7-(rgod?CRZ.CALM:t)*.01))*D.gap*(R?R.gap:1)*(.6+Math.random()*.8));
     const ty=Math.floor(Math.random()*3),z=pos+560;
   const lane=Math.random()<(ty===2?.15:.675)?-.5:.5; // left = fast lane, trucks mostly keep right
   if((!R||z<R.len-40)&&!cars.some(k=>Math.abs(k.z-z)<70))
@@ -486,12 +527,11 @@ let UK=1;
 function T(s,x,y,col,al){const m=/(\d+(?:\.\d+)?)px/.exec(ctx.font),sz=m?+m[1]:8;
  uctx.font='bold '+(sz*UK)+'px "Courier New",ui-monospace,Menlo,Consolas,monospace';
  uctx.fillStyle=col;uctx.textAlign=al||'left';uctx.textBaseline='top';uctx.fillText(s,x*UK,y*UK)}
-const SKY=[P.g,'#95b60f',P.h,'#a8c82a',P.i];
 const STARS=[];for(let i=0;i<30;i++)STARS.push([(i*53+17)%W,27+(i*29)%26,i]);
 
 function drawNesPad(){
  const padBox=(x,y,w,h,active,lbl,sub)=>{
-  uctx.fillStyle=active?'rgba(212,232,138,0.42)':'rgba(15,56,15,0.34)';
+  uctx.fillStyle=active?rgba(P.j,.42):rgba(P.a,.34);
   uctx.fillRect(x*UK,y*UK,w*UK,h*UK);
   uctx.strokeStyle=active?P.j:P.i;
   uctx.lineWidth=Math.max(1,UK);
@@ -538,7 +578,7 @@ function render(){
   ctx.fillStyle=P.a;ctx.fillRect(ci-rb-1,y,rb*2+2,1);
   ctx.fillStyle=b?P.c:P.j;ctx.fillRect(ci-rb,y,rb*2,1);
   ctx.fillStyle=P.j;ctx.fillRect(ci-r-sh,y,sh,1);ctx.fillRect(ci+r,y,sh,1);
-  ctx.fillStyle=b?P.h:'#92b30f';ctx.fillRect(ci-r,y,r*2,1);
+  ctx.fillStyle=b?P.h:P.m;ctx.fillRect(ci-r,y,r*2,1);
   if(b){ctx.fillStyle=P.e;const dw=Math.max(1,Math.round(rw*.04));ctx.fillRect(Math.round(cx-dw/2),y,dw,1)}
  }
   drawWalls();
@@ -604,21 +644,22 @@ function render(){
  // HUD
  btns=[];
  const D=DIFF[diff],tour=runMode==='tour',R=tour?routes[ri]:null;
+ const eg=(state==='title'||(state==='menu'&&menuFrom==='title'))?god:rgod;
  ctx.font='bold 9px "Courier New",monospace';ctx.textBaseline='top';
  ctx.fillStyle=P.a;ctx.fillRect(0,0,W,24);ctx.fillStyle=P.c;ctx.fillRect(0,24,W,1);ctx.fillStyle=P.b;ctx.fillRect(0,23,W,1);
- T(tour?'R'+(ri+1)+'/'+routes.length+' '+fmt(rt):'SC '+String(sc).padStart(5,'0'),4,3,P.h);
+ T(tour?'R'+(ri+1)+'/'+routes.length+' '+fmt(rt):eg?'':'SC '+String(sc).padStart(5,'0'),4,3,P.h);
  const pl=state==='play';
  ctx.fillStyle=P.b;ctx.fillRect(90,3,24,17);
  ctx.fillStyle=pl?P.e:P.c;ctx.fillRect(90,3,24,1);ctx.fillRect(90,19,24,1);ctx.fillRect(90,3,1,17);ctx.fillRect(113,3,1,17);
  ctx.fillStyle=pl?P.j:P.e;ctx.fillRect(98,7,3,9);ctx.fillRect(103,7,3,9);
  const lv=(state==='title'||(state==='menu'&&menuFrom==='title'))?D.lives:lives;
- for(let i=0;i<lv;i++)spr(HEL,W-10-i*13,12,11);
+ if(eg)spr(INF,W-11,12,13);else for(let i=0;i<lv;i++)spr(HEL,W-10-i*13,12,11);
  const lit=Math.round(Math.min(1,speed/180)*14);
  for(let i=0;i<14;i++){ctx.fillStyle=i<lit?(i>10?P.j:i>6?P.i:P.g):P.b;ctx.fillRect(4+i*6,15,5,5)}
  if(R){ctx.fillStyle=P.b;ctx.fillRect(4,21,84,2);ctx.fillStyle=P.j;ctx.fillRect(4,21,Math.round(84*Math.min(1,pos/R.len)),2)}
  T(String(Math.round(speed*0.87)).padStart(3,' ')+'MPH',W-4,14,P.h,'right');
  if(pl&&ctrl)drawNesPad();
- if(braking&&pl)T('BRAKE',W/2,H-14,P.j,'center');
+  if(braking&&pl)T('BRAKE',W/2,H-14,P.j,'center');else if(fol&&pl)T('FOLLOW',W/2,H-14,P.i,'center');
  // helpers
  const panel=(x,y,w,h)=>{ctx.fillStyle=P.a;ctx.fillRect(x,y,w,h);ctx.fillStyle=P.j;ctx.fillRect(x+2,y+2,w-4,h-4);ctx.fillStyle=P.a;ctx.fillRect(x+4,y+4,w-8,h-8)};
  const big=(s,y,c)=>{ctx.font='bold 13px "Courier New",monospace';T(s,W/2,y,c,'center');ctx.font='bold 8px "Courier New",monospace'};
@@ -633,6 +674,7 @@ function render(){
  if(pl&&tour&&rt<2.2){shad('ROUTE '+(ri+1)+' OF '+routes.length,36,P.j,1);shad(R.name,54,P.i)}
  if(state==='cleared')shad('FINISH!',40,P.j,1);
  if(state==='title'){
+  btns.push({x:114,y:1,w:46,h:14,fn:()=>{},hold:()=>{god=!god},ht:2}); // easter egg: hold the helmets 2s
   panel(14,52,W-28,94);big('RAD',62,P.i);big('RIDER',77,P.j);
   T((mode==='tour'?'TOUR '+nRoutes+' ROUTES':'INFINITE')+' - '+D.n,W/2,99,P.i,'center');
   T(ctrl?'D-PAD STEER':'TAP SIDES TO STEER',W/2,109,P.g,'center');
@@ -652,14 +694,14 @@ function render(){
   panel(14,58,W-28,104);big('CLEARED!',68,P.j);
   T('ROUTE '+(ri+1)+' OF '+routes.length,W/2,92,P.i,'center');
   T('TIME '+fmt(rt),W/2,102,P.g,'center');T('CRASHES '+crashes,W/2,112,P.g,'center');
-  T(restored?'EXTRA LIFE!':'LIVES LEFT '+lives,W/2,122,restored?P.j:P.g,'center');
+  T(rgod?'CRUISE':restored?'EXTRA LIFE!':'LIVES LEFT '+lives,W/2,122,restored?P.j:P.g,'center');
   T('NEXT: '+routes[ri+1].name,W/2,136,P.i,'center');
   if(overT>.7&&blinkOn)T('- TAP TO CONTINUE -',W/2,148,P.j,'center')
  }else if(state==='tourdone'){
   panel(14,58,W-28,104);big('TOUR DONE!',68,P.j);
   T('TOTAL '+fmt(tourTime),W/2,94,P.i,'center');
-  T(newBest?'NEW BEST!':'BEST '+fmt(bestT),W/2,106,P.j,'center');
-  T('LIVES LEFT '+lives,W/2,118,P.g,'center');
+  T(rgod?'NO RECORD':newBest?'NEW BEST!':'BEST '+fmt(bestT),W/2,106,P.j,'center');
+  T(rgod?'CRUISE':'LIVES LEFT '+lives,W/2,118,P.g,'center');
   if(overT>.7&&blinkOn)T('- TAP TO CONTINUE -',W/2,140,P.j,'center')
  }else if(state==='paused'){
   panel(22,64,W-44,118);big('PAUSED',74,P.j);
@@ -675,10 +717,11 @@ function render(){
   btn(26,126-s,W-52,16,'TIME: '+['DAY','NIGHT','CYCLE'][tm],cycleTm);
   btn(26,144-s,W-52,16,'CONTROLS: '+(ctrl?'PAD':'AUTO'),cycleCtrl);
   btn(26,162-s,W-52,16,confirmReset?'TAP TO CONFIRM':'RESET BEST SCORES',resetBest,confirmReset);
-  btn(26,182-s,W-52,16,'BACK',closeMenu,1)
+  btn(26,182-s,W-52,16,'COLORS: '+SCHEMES[scheme].n,cycleScheme);
+  btn(20,46,18,15,'<',closeMenu,1)
  }
  if(state==='menu'){
-  const build='BUILD 261211-0718',by=mode==='tour'?206:188;
+  const build='BUILD 261212-1146',by=mode==='tour'?206:188;
   btns.push({x:52,y:by,w:56,h:12,fn:()=>{},hold:hardRefresh});
   ctx.font='bold 6px "Courier New",monospace';
   const w=ctx.measureText(build).width+8;
